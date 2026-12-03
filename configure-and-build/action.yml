@@ -19,6 +19,9 @@ runs:
     - if: ${{ runner.os != 'Windows' }}
       shell: bash
       run: |
+        if [ -n "${CCACHE_DIR:-}" ]; then
+          mkdir -p "$CCACHE_DIR"
+        fi
         ccache --show-stats > /tmp/opencv-ccache-stats-before.txt
         {
           echo "### Runner: $RUNNER_NAME"
