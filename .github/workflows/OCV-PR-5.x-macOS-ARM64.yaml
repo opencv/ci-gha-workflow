@@ -55,6 +55,18 @@ jobs:
       timeout-minutes: 60
       run: find . -mindepth 1 -delete
       working-directory: ${{ github.workspace }}
+    - name: Checkout workflow repository
+      uses: actions/checkout@v4
+      with:
+        repository: opencv/ci-gha-workflow
+        ref: ${{ github.repository == 'opencv/ci-gha-workflow' && github.ref || 'main' }}
+        path: ci-gha-workflow
+    - name: Set up ccache
+      uses: ./ci-gha-workflow/setup-ccache
+      with:
+        dir: '$HOME/Library/Caches/ccache-pr-5.x'
+        max_size: '12G'
+        base_dir: '${{ github.workspace }}'
     - name: Fetch opencv
       timeout-minutes: 60
       run: git clone --branch ${{ env.TARGET_BRANCH_NAME }} --reference $GIT_CACHE/opencv.git https://github.com/opencv/opencv.git
@@ -98,6 +110,9 @@ jobs:
       run: |
         ninja -j $PARALLEL_JOBS | tee ${{ github.workspace }}/build/build-log.txt
       working-directory: ${{ github.workspace }}/build
+    - name: ccache statistics (main)
+      if: ${{ always() && steps.build-opencv.outcome != 'skipped' }}
+      run: ccache --show-stats
     - name: Warnings check
       timeout-minutes: 60
       run: python3 $GIT_CACHE/warnings-handling.py
@@ -304,6 +319,9 @@ jobs:
       run: |
         ninja -j $PARALLEL_JOBS | tee ${{ github.workspace }}/build/build-log.txt
       working-directory: ${{ github.workspace }}/build
+    - name: ccache statistics (contrib)
+      if: ${{ always() && steps.build-opencv-contrib.outcome != 'skipped' }}
+      run: ccache --show-stats
     - name: Contrib warnings check
       if: ${{ !cancelled() && steps.build-opencv-contrib.outcome == 'success' }}
       timeout-minutes: 60

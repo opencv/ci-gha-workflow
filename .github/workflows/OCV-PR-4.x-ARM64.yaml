@@ -60,6 +60,12 @@ jobs:
         repository: opencv/ci-gha-workflow
         ref: "${{ github.repository == 'opencv/ci-gha-workflow' && github.ref || inputs.workflow_branch }}"
         path: ci-gha-workflow
+    - name: Set up ccache
+      uses: ./ci-gha-workflow/setup-ccache
+      with:
+        dir: '/home/ci/.ccache/4.x-release'
+        max_size: '12G'
+        base_dir: '/home/ci'
     - name: Setup infra environment
       timeout-minutes: 60
       if: ${{ github.event.repository.name == 'ci-gha-workflow' }}
@@ -120,6 +126,9 @@ jobs:
       run: |
         cd $HOME/build
         ninja -j ${{ env.PARALLEL_JOBS }} | tee $HOME/build/build-log.txt
+    - name: ccache statistics (main)
+      if: ${{ always() && steps.build-opencv.outcome != 'skipped' }}
+      run: ccache --show-stats
     - name: Warnings check
       timeout-minutes: 60
       run: cd $HOME/build && python3 $HOME/scripts/warnings-handling.py
@@ -177,6 +186,9 @@ jobs:
       run: |
         cd $HOME/build
         ninja -j ${{ env.PARALLEL_JOBS }} | tee $HOME/build/build-log.txt
+    - name: ccache statistics (contrib)
+      if: ${{ always() && steps.build-opencv-contrib.outcome != 'skipped' }}
+      run: ccache --show-stats
     - name: Contrib warnings check
       if: ${{ !cancelled() && steps.build-opencv-contrib.outcome == 'success' }}
       timeout-minutes: 60

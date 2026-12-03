@@ -1,0 +1,41 @@
+name: setup-ccache
+description: Configure isolated ccache directory, size limit, and path normalization
+
+inputs:
+  dir:
+    description: "Path to CCACHE_DIR (supports $HOME or ~ prefix)"
+    required: true
+  max_size:
+    description: "Maximum cache size (e.g. 12G, 16G, 20G)"
+    required: true
+  base_dir:
+    description: "Base directory for CCACHE_BASEDIR path rewriting"
+    required: false
+    default: ""
+  no_hash_dir:
+    description: "Set CCACHE_NOHASHDIR=true to share hits across build/workspace paths"
+    required: false
+    default: "true"
+
+runs:
+  using: "composite"
+  steps:
+    - shell: bash
+      run: |
+        cache_dir="${{ inputs.dir }}"
+        cache_dir="${cache_dir/#\$HOME/$HOME}"
+        cache_dir="${cache_dir/#\~/$HOME}"
+        mkdir -p "$cache_dir"
+        echo "CCACHE_DIR=$cache_dir" >> "$GITHUB_ENV"
+        echo "CCACHE_MAXSIZE=${{ inputs.max_size }}" >> "$GITHUB_ENV"
+        export CCACHE_DIR="$cache_dir"
+        export CCACHE_MAXSIZE="${{ inputs.max_size }}"
+        if [ -n "${{ inputs.base_dir }}" ]; then
+          echo "CCACHE_BASEDIR=${{ inputs.base_dir }}" >> "$GITHUB_ENV"
+        fi
+        if [ "${{ inputs.no_hash_dir }}" = "true" ]; then
+          echo "CCACHE_NOHASHDIR=true" >> "$GITHUB_ENV"
+        fi
+        ccache --version
+        df -h "$cache_dir"
+        ccache --show-stats
