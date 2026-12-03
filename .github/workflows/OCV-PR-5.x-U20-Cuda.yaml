@@ -31,6 +31,7 @@ env:
 
 jobs:
   BuildAndTest:
+    if: "${{ github.event.repository.name == 'ci-gha-workflow' || contains(github.event.pull_request.labels.*.name, 'category: dnn') || contains(github.event.pull_request.labels.*.name, 'category: dnn (onnx)') || contains(github.event.pull_request.labels.*.name, 'category: gpu/cuda (contrib)') }}"
     runs-on: opencv-linux-cuda
     defaults:
       run:
