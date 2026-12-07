@@ -9,6 +9,7 @@ on:
       - 'checkout-and-merge/*'
       - 'configure-and-build/*'
       - 'run-tests/*'
+      - 'setup-ccache/*'
       - 'scripts/runner.py'
       - 'scripts/test-plan-4.x.json'
       - 'scripts/test-plan-5.x.json'
@@ -93,8 +94,6 @@ jobs:
     env:
       ANT_HOME: '/usr/share/ant'
       DNN_MODELS: '/opt/dnn-models'
-      CCACHE_DIR: '/opt/.ccache'
-      CCACHE_MAXSIZE: '8G'
       OPENCV_DOWNLOAD_PATH: '/opt/binaries_cache'
       CMAKE_OPT: >-
         -DBUILD_DOCS=ON
@@ -128,6 +127,13 @@ jobs:
       with:
         repository: opencv/ci-gha-workflow
         ref: "${{ github.repository == 'opencv/ci-gha-workflow' && github.ref || inputs.workflow_branch }}"
+
+    - name: Set up ccache
+      uses: ./setup-ccache
+      with:
+        dir: '/opt/.ccache/${{ matrix.branch }}'
+        max_size: '16G'
+        base_dir: '${{ env.HOME }}'
 
     - name: Checkout and merge OpenCV
       uses: ./checkout-and-merge
