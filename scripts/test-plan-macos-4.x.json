@@ -28,10 +28,45 @@
             "opencv_perf_stitching",
             "opencv_perf_video",
             "opencv_perf_videoio"
+        ],
+        "arm64": [
+            "opencv_test_calib3d",
+            "opencv_test_core",
+            "opencv_test_dnn",
+            "opencv_test_features2d",
+            "opencv_test_flann",
+            "opencv_test_highgui",
+            "opencv_test_imgcodecs",
+            "opencv_test_imgproc",
+            "opencv_test_ml",
+            "opencv_test_objdetect",
+            "opencv_test_photo",
+            "opencv_test_stitching",
+            "opencv_test_video",
+            "opencv_test_videoio",
+            "opencv_perf_calib3d",
+            "opencv_perf_core",
+            "opencv_perf_dnn",
+            "opencv_perf_features2d",
+            "opencv_perf_imgcodecs",
+            "opencv_perf_imgproc",
+            "opencv_perf_objdetect",
+            "opencv_perf_photo",
+            "opencv_perf_stitching",
+            "opencv_perf_video",
+            "opencv_perf_videoio"
         ]
     },
     "filters": {
-        "macos-common": {}
+        "macos-common": {},
+        "macos-arm64": {
+            "opencv_": [
+                "GOTURN.memory_usage",
+                "DaSiamRPN.memory_usage",
+                "videoio_dynamic.basic_write",
+                "videoio/videocapture_acceleration.read/yuv420p_libx265_mp4_FFMPEG_*"
+            ]
+        }
     },
     "options": {
         "default": {
