@@ -47,17 +47,17 @@ runs:
             echo "::error::CMAKE_BUILD_PARALLEL_LEVEL must be a positive decimal integer."
             exit 2
           fi
-          # Keep project parallelism separate from the shared compiler budget.
+          # Use one runner-sized budget for projects and compiler processes.
           if compiler_jobs="$(pwsh -NoLogo -NoProfile -NonInteractive -Command '[Environment]::ProcessorCount')"; then
             compiler_jobs="${compiler_jobs//$'\r'/}"
           else
             compiler_jobs=""
           fi
           if [[ ! "$compiler_jobs" =~ ^0*[1-9][0-9]*$ ]]; then
-            echo "::warning::Could not determine the available logical processor count; using CMAKE_BUILD_PARALLEL_LEVEL=$CMAKE_BUILD_PARALLEL_LEVEL for the shared compiler budget."
+            echo "::warning::Could not determine the available logical processor count; using CMAKE_BUILD_PARALLEL_LEVEL=$CMAKE_BUILD_PARALLEL_LEVEL for both limits."
             compiler_jobs="$CMAKE_BUILD_PARALLEL_LEVEL"
           fi
-          msbuild_args=(--parallel "$CMAKE_BUILD_PARALLEL_LEVEL" --
+          msbuild_args=(--parallel "$compiler_jobs" --
             /p:MultiProcCL=true "/p:MultiProcMaxCount=$compiler_jobs"
             /p:EnforceProcessCountAcrossBuilds=true /p:EnableClServerMode=true)
           # Git Bash must not rewrite native MSBuild switches as filesystem paths.
