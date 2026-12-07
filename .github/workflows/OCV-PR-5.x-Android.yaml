@@ -22,7 +22,6 @@ env:
   TARGET_BRANCH_NAME: ${{ github.base_ref }}
   GIT_CACHE_DOCKER: '/home/ci/git_cache'
   OPENCV_DOCKER_WORKDIR: '/home/ci/opencv'
-  CCACHE_DIR: '/home/ci/.ccache'
   OPENCV_DOWNLOAD_PATH: '/home/ci/binaries_cache'
   OPENCV_GRADLE_VERBOSE_OPTIONS: '--offline -i'
 
@@ -46,6 +45,18 @@ jobs:
       - name: Define proper HOME path
         timeout-minutes: 60
         run: echo "HOME=/home/ci" >> $GITHUB_ENV
+      - name: Checkout workflow repository
+        uses: actions/checkout@v4
+        with:
+          repository: opencv/ci-gha-workflow
+          ref: "${{ github.repository == 'opencv/ci-gha-workflow' && github.ref || 'main' }}"
+          path: ci-gha-workflow
+      - name: Set up ccache
+        uses: ./ci-gha-workflow/setup-ccache
+        with:
+          dir: '/home/ci/.ccache/android-5.x'
+          max_size: '16G'
+          base_dir: '/home/ci'
       - name: Setup environment
         timeout-minutes: 60
         run: |
@@ -79,7 +90,26 @@ jobs:
           mkdir -p /home/ci/build
           cd /home/ci/build
           sed -i 's+https\\://services.gradle.org/distributions/gradle-@GRADLE_VERSION@-all.zip+file\\:/opt/gradle/gradle-@GRADLE_VERSION@-bin.zip+g' ${{ env.OPENCV_DOCKER_WORKDIR }}/platforms/android/gradle-wrapper/gradle/wrapper/gradle-wrapper.properties.in
-          python3 "${{ env.OPENCV_DOCKER_WORKDIR }}/platforms/android/build_sdk.py" --build_doc --config "${{ env.OPENCV_DOCKER_WORKDIR }}/platforms/android/default.config.py" --sdk_path "$ANDROID_HOME" --ndk_path "$ANDROID_NDK_HOME" /home/ci/build | tee /home/ci/build/build-log.txt
+          SDK_CONFIG="${{ env.OPENCV_DOCKER_WORKDIR }}/platforms/android/default.config.py"
+          EXTRA_SDK_ARGS=()
+          if [[ "${{ github.event_name }}" == "pull_request" && "${{ env.RUNNER_DEBUG }}" != "1" ]]; then
+            # Skip compiling each sample APK 4x serially inside build_sdk.py; install sample
+            # sources so Test Gradle for Local SDK and Test Gradle for AAR still assemble them.
+            SDK_CONFIG="/home/ci/build/pr.config.py"
+            cat <<'EOF' > "$SDK_CONFIG"
+          import os
+          _default_cfg = os.path.join(os.environ['OPENCV_DOCKER_WORKDIR'], 'platforms', 'android', 'default.config.py')
+          with open(_default_cfg, 'r') as _f:
+              exec(compile(_f.read(), _default_cfg, 'exec'))
+          for _abi in ABIs:
+              _abi.cmake_vars['INSTALL_ANDROID_EXAMPLES'] = 'ON'
+          EOF
+            EXTRA_SDK_ARGS+=(--no_samples_build)
+          fi
+          python3 "${{ env.OPENCV_DOCKER_WORKDIR }}/platforms/android/build_sdk.py" --build_doc "${EXTRA_SDK_ARGS[@]}" --config "$SDK_CONFIG" --sdk_path "$ANDROID_HOME" --ndk_path "$ANDROID_NDK_HOME" /home/ci/build | tee /home/ci/build/build-log.txt
+      - name: ccache statistics
+        if: ${{ always() }}
+        run: ccache --show-stats
       - name: Warning check
         timeout-minutes: 60
         run: cd /home/ci/build && python3 /home/ci/scripts/warnings-handling.py
@@ -105,6 +135,7 @@ jobs:
           "${{ env.OPENCV_DOCKER_WORKDIR }}/platforms/android/build-tests/test_gradle_aar.sh" OpenCV-android-sdk /home/ci/build/outputs/maven_repo
       - name: Create Packages
         timeout-minutes: 60
+        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || env.RUNNER_DEBUG == 1 }}
         run: |
           cd /home/ci/build
           # revert hacked Gradle URL to the original one
