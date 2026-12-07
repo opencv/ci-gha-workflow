@@ -53,9 +53,9 @@ jobs:
             if [ "${{ inputs.fast }}" = "true" ]; then
               echo 'configurations=[{"arch":"x64","runner":"opencv-cn-win","vs":"Visual Studio 16 2019","vs_year":"2019","msvc_arch":"x64","cmake_arch":"x64","use_sccache":true}]' >> "$GITHUB_OUTPUT"
             elif [ "${{ inputs.delta }}" = "true" ]; then
-              echo 'configurations=[{"arch":"x86","runner":"opencv-cn-win","vs":"Visual Studio 16 2019","vs_year":"2019","msvc_arch":"amd64_x86","cmake_arch":"Win32","use_sccache":true},{"arch":"arm64","runner":"windows-arm64","vs":"Visual Studio 17 2022","cmake_arch":"ARM64","no_opencl":true},{"arch":"x64","runner":"opencv-cn-win","vs":"Visual Studio 16 2019","vs_year":"2019","msvc_arch":"x64","cmake_arch":"x64","use_sccache":true,"compat_only":true}]' >> "$GITHUB_OUTPUT"
+              echo 'configurations=[{"arch":"x86","runner":"opencv-cn-win","vs":"Visual Studio 16 2019","vs_year":"2019","msvc_arch":"amd64_x86","cmake_arch":"Win32","use_sccache":true},{"arch":"arm64","runner":"windows-arm64","vs":"Visual Studio 17 2022","vs_year":"2022","msvc_arch":"arm64","cmake_arch":"ARM64","no_opencl":true,"use_sccache":true,"sccache_dir":"C:/ci-cache/sccache/arm64"},{"arch":"x64","runner":"opencv-cn-win","vs":"Visual Studio 16 2019","vs_year":"2019","msvc_arch":"x64","cmake_arch":"x64","use_sccache":true,"compat_only":true}]' >> "$GITHUB_OUTPUT"
             else
-              echo 'configurations=[{"arch":"x86","runner":"opencv-cn-win","vs":"Visual Studio 16 2019","vs_year":"2019","msvc_arch":"amd64_x86","cmake_arch":"Win32","use_sccache":true},{"arch":"x64","runner":"opencv-cn-win","vs":"Visual Studio 16 2019","vs_year":"2019","msvc_arch":"x64","cmake_arch":"x64","use_sccache":true},{"arch":"arm64","runner":"windows-arm64","vs":"Visual Studio 17 2022","cmake_arch":"ARM64","no_opencl":true}]' >> "$GITHUB_OUTPUT"
+              echo 'configurations=[{"arch":"x86","runner":"opencv-cn-win","vs":"Visual Studio 16 2019","vs_year":"2019","msvc_arch":"amd64_x86","cmake_arch":"Win32","use_sccache":true},{"arch":"x64","runner":"opencv-cn-win","vs":"Visual Studio 16 2019","vs_year":"2019","msvc_arch":"x64","cmake_arch":"x64","use_sccache":true},{"arch":"arm64","runner":"windows-arm64","vs":"Visual Studio 17 2022","vs_year":"2022","msvc_arch":"arm64","cmake_arch":"ARM64","no_opencl":true,"use_sccache":true,"sccache_dir":"C:/ci-cache/sccache/arm64"}]' >> "$GITHUB_OUTPUT"
             fi
 
   Windows:
@@ -82,14 +82,15 @@ jobs:
         -DOPENCV_ENABLE_NONFREE=ON
         -DCMAKE_BUILD_TYPE=Release
         ${{ matrix.config.no_opencl && '-DWITH_OPENCL=OFF' || '' }}
+        ${{ matrix.config.arch == 'arm64' && '-DOpenCV_ARCH=ARM64 -DOpenCV_RUNTIME=vc17' || '' }}
         ${{ matrix.config.arch == 'x86' && '-DBUILD_opencv_python3=OFF' || '' }}
         ${{ matrix.config.arch == 'x86' && '-DCPU_SSE_FLAGS_ON=' || '' }}
         ${{ matrix.config.arch == 'x86' && '-DCPU_SSE2_FLAGS_ON=' || '' }}
       MAIN_BUILD_DIR: "${{ (github.event.repository.name != 'opencv_contrib') && 'build' || 'build-contrib' }}"
-      # opencv-cn-win has 12 logical CPUs: four test processes use three OpenCV threads each.
+      # opencv-cn-win and windows-arm64 have 12 logical CPUs: four test processes use three OpenCV threads each.
       OPENCV_FOR_THREADS_NUM: ${{ matrix.config.use_sccache && 3 || 4 }}
       CMAKE_BUILD_PARALLEL_LEVEL: 8
-      SCCACHE_DIR: C:/opencv-ci-cache/sccache/${{ matrix.config.arch }}
+      SCCACHE_DIR: ${{ matrix.config.sccache_dir || format('C:/opencv-ci-cache/sccache/{0}', matrix.config.arch) }}
       SCCACHE_CACHE_SIZE: 10G
       SCCACHE_IGNORE_SERVER_IO_ERROR: 1
 
@@ -160,10 +161,42 @@ jobs:
     - name: Select build generator
       run: |
         if [ "${{ matrix.config.use_sccache }}" = "true" ]; then
+          if ! command -v ninja >/dev/null 2>&1; then
+            vs_ninja=""
+            if [ -n "${VSINSTALLDIR:-}" ]; then
+              vs_ninja="$(cygpath -u "$VSINSTALLDIR")/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja"
+            fi
+            if [ -n "${vs_ninja}" ] && [ -x "${vs_ninja}/ninja.exe" ]; then
+              export PATH="${vs_ninja}:$PATH"
+              cygpath -w "${vs_ninja}" >> "$GITHUB_PATH"
+            else
+              ninja_version="v1.13.2"
+              if [ "$RUNNER_ARCH" = "ARM64" ]; then
+                ninja_zip="ninja-winarm64.zip"
+                ninja_sha="e52f0bdef9dfb1003229dbd6508a508c4073fd017247002adc66e5e806cb0391"
+              else
+                ninja_zip="ninja-win.zip"
+                ninja_sha="07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65"
+              fi
+              ninja_dir="$(cygpath -u "$RUNNER_TOOL_CACHE")/ninja/${ninja_version}/${RUNNER_ARCH}"
+              if [ ! -x "${ninja_dir}/ninja.exe" ]; then
+                mkdir -p "${ninja_dir}"
+                tmp_zip="$(mktemp "${ninja_dir}/ninja.XXXXXX.zip")"
+                curl -fsSL "https://github.com/ninja-build/ninja/releases/download/${ninja_version}/${ninja_zip}" -o "$(cygpath -m "${tmp_zip}")"
+                (cd "${ninja_dir}" && echo "${ninja_sha}  $(basename "${tmp_zip}")" | sha256sum -c -)
+                python -m zipfile -e "$(cygpath -w "${tmp_zip}")" "$(cygpath -w "${ninja_dir}")"
+                rm -f "${tmp_zip}"
+              fi
+              export PATH="${ninja_dir}:$PATH"
+              cygpath -w "${ninja_dir}" >> "$GITHUB_PATH"
+            fi
+          fi
+          mkdir -p "$(cygpath -u "$SCCACHE_DIR")"
+          df -h "$(cygpath -u "$SCCACHE_DIR")"
           which cl ninja sccache
           sccache --zero-stats
           echo "BUILD_GENERATOR=Ninja" >> "$GITHUB_ENV"
-          echo "BUILD_GENERATOR_OPT=-DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache" >> "$GITHUB_ENV"
+          echo "BUILD_GENERATOR_OPT=-DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache" >> "$GITHUB_ENV"
         else
           echo "BUILD_GENERATOR=${{ matrix.config.vs }}" >> "$GITHUB_ENV"
           echo "BUILD_GENERATOR_OPT=-A ${{ matrix.config.cmake_arch }}" >> "$GITHUB_ENV"
