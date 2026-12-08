@@ -1,0 +1,207 @@
+name: Build OpenCV 5.x documentation
+
+on:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+      cold:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  sources:
+    runs-on: ubuntu-22.04
+    outputs:
+      opencv_base: ${{ steps.refs.outputs.opencv_base }}
+      opencv_rev: ${{ steps.refs.outputs.opencv_rev }}
+      contrib_base: ${{ steps.refs.outputs.contrib_base }}
+      contrib_fork: ${{ steps.refs.outputs.contrib_fork }}
+      extra_base: ${{ steps.refs.outputs.extra_base }}
+      extra_fork: ${{ steps.refs.outputs.extra_fork }}
+    steps:
+      - name: Pin source revisions
+        id: refs
+        env:
+          OPENCV_PR: ${{ github.event_name == 'pull_request' && github.event.repository.name == 'opencv' }}
+          PR_OWNER: ${{ github.event.pull_request.head.repo.owner.login }}
+          PR_BRANCH: ${{ github.head_ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          GIT_TERMINAL_PROMPT: '0'
+        shell: bash
+        run: |
+          resolve() {
+            git ls-remote --exit-code "https://github.com/$1" "refs/heads/$2" | cut -f1
+          }
+          if [[ "$OPENCV_PR" == true ]]; then
+            opencv_base=$PR_BASE
+            opencv_rev=$GITHUB_SHA
+          else
+            opencv_base=$(resolve opencv/opencv 5.x)
+            opencv_rev=$opencv_base
+          fi
+          contrib_base=$(resolve opencv/opencv_contrib 5.x)
+          extra_base=
+          contrib_fork=
+          extra_fork=
+          if [[ "$OPENCV_PR" == true ]]; then
+            extra_base=$(resolve opencv/opencv_extra 5.x)
+            contrib_fork=$(resolve "$PR_OWNER/opencv_contrib" "$PR_BRANCH" 2>/dev/null) || contrib_fork=
+            extra_fork=$(resolve "$PR_OWNER/opencv_extra" "$PR_BRANCH" 2>/dev/null) || extra_fork=
+          fi
+          {
+            echo "opencv_base=$opencv_base"
+            echo "opencv_rev=$opencv_rev"
+            echo "contrib_base=$contrib_base"
+            echo "contrib_fork=$contrib_fork"
+            echo "extra_base=$extra_base"
+            echo "extra_fork=$extra_fork"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.component }}
+    needs: sources
+    runs-on: ${{ (matrix.component != 'javadoc' && vars.OPENCV_DOCS_RUNNER) || 'ubuntu-22.04' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [sphinx, js, javadoc]
+        include:
+          - component: sphinx
+            cache_path: |
+              /home/ci/build/docs_sphinx/html
+              /home/ci/build/log.txt
+            artifact_path: /home/ci/build/docs_sphinx/html
+          - component: js
+            cache_path: |
+              /home/ci/build/js/bin/*
+              !/home/ci/build/js/bin/node_modules
+            artifact_path: /home/ci/build/js/bin/opencv.js
+          - component: javadoc
+            cache_path: /home/ci/opencv-build/doc/doxygen/html/javadoc
+            artifact_path: /home/ci/opencv-build/doc/doxygen/html/javadoc
+    container:
+      image: quay.io/opencv-ci/opencv-docs-jdk-js-22.04:20261118
+      options: --user ci
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Set container home
+        run: echo 'HOME=/home/ci' >> "$GITHUB_ENV"
+      - name: Check out source revisions
+        env:
+          COMPONENT: ${{ matrix.component }}
+          IS_OPENCV_PR: ${{ github.event_name == 'pull_request' && github.event.repository.name == 'opencv' }}
+          PR_OWNER: ${{ github.event.pull_request.head.repo.owner.login }}
+          OPENCV_BASE: ${{ needs.sources.outputs.opencv_base }}
+          OPENCV_REV: ${{ needs.sources.outputs.opencv_rev }}
+          CONTRIB_BASE: ${{ needs.sources.outputs.contrib_base }}
+          CONTRIB_FORK: ${{ needs.sources.outputs.contrib_fork }}
+          EXTRA_BASE: ${{ needs.sources.outputs.extra_base }}
+          EXTRA_FORK: ${{ needs.sources.outputs.extra_fork }}
+        run: bash scripts/docs-5x-source.sh
+      - name: Build cache key
+        id: key
+        env:
+          COMPONENT: ${{ matrix.component }}
+          CI_HASH: ${{ hashFiles('.github/workflows/build_docs_5x.yaml', 'scripts/docs-5x*.sh') }}
+          OPENCV_REV: ${{ needs.sources.outputs.opencv_rev }}
+        run: |
+          trees=()
+          for repo in opencv opencv_contrib opencv_extra; do
+            if [[ -d "$HOME/$repo/.git" ]]; then
+              trees+=("$(git -C "$HOME/$repo" rev-parse 'HEAD^{tree}')")
+            fi
+          done
+          key=$(printf '%s\n' "$OPENCV_REV" "${trees[@]}" | sha256sum | cut -d' ' -f1)
+          echo "value=docs-5x-$RUNNER_OS-$RUNNER_ARCH-$COMPONENT-$CI_HASH-$key" >> "$GITHUB_OUTPUT"
+      - name: Restore build output
+        if: ${{ !inputs.cold }}
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ matrix.cache_path }}
+          key: ${{ steps.key.outputs.value }}
+      - name: Configure Sphinx
+        id: configure
+        if: matrix.component == 'sphinx' && (steps.cache.outputs.cache-hit != 'true' || !inputs.publish)
+        run: bash scripts/docs-5x.sh sphinx-configure
+      - name: Build component
+        id: component
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          COMPONENT: ${{ matrix.component }}
+        run: bash scripts/docs-5x.sh "$COMPONENT"
+      - name: Set up Node.js for JS tests
+        if: matrix.component == 'js'
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20.18.0'
+      - name: Run JS tests
+        if: matrix.component == 'js'
+        run: bash scripts/docs-5x.sh js-test
+      - name: Check warnings
+        if: matrix.component == 'sphinx' && !inputs.publish
+        run: python3 scripts/warnings-handling.py "$HOME/build/log.txt"
+      - name: Pylint
+        if: matrix.component == 'sphinx' && !inputs.publish && !cancelled() && steps.configure.outcome == 'success' && (steps.component.outcome == 'success' || steps.cache.outputs.cache-hit == 'true')
+        run: cmake --build "$HOME/build" --config release --target check_pylint -- -j"$(nproc)"
+      - name: Flake8
+        if: matrix.component == 'sphinx' && !inputs.publish && !cancelled() && steps.configure.outcome == 'success' && (steps.component.outcome == 'success' || steps.cache.outputs.cache-hit == 'true')
+        run: cmake --build "$HOME/build" --config release --target check_flake8 -- -j"$(nproc)"
+      - name: Save build output
+        if: steps.cache.outputs.cache-hit != 'true' && (github.event_name == 'pull_request' || inputs.publish)
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ matrix.cache_path }}
+          key: ${{ steps.key.outputs.value }}
+      - name: Upload component
+        if: inputs.publish
+        uses: actions/upload-artifact@v7
+        with:
+          name: docs-5x-${{ matrix.component }}
+          path: ${{ matrix.artifact_path }}
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 1
+
+  publish:
+    if: inputs.publish
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: docs-5x-sphinx
+          path: publish/doc/doxygen/html
+      - uses: actions/download-artifact@v8
+        with:
+          name: docs-5x-javadoc
+          path: publish/doc/doxygen/html/javadoc
+      - uses: actions/download-artifact@v8
+        with:
+          name: docs-5x-js
+          path: publish/js/bin
+      - name: Assemble site
+        run: bash scripts/docs-5x.sh assemble publish
+      - uses: actions/upload-artifact@v7
+        with:
+          name: opencv-docs-5.x
+          path: publish
+          if-no-files-found: error

@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 3 * * *'
   workflow_dispatch:
+    inputs:
+      cold_5x:
+        description: Build 5.x without restoring the cache
+        type: boolean
+        default: false
 
 env:
   EXTRA_CMAKE_OPTIONS: '-DOPENCV_JS_LOCATION=/home/ci/build/js/bin/opencv.js -DOPENCV_ENABLE_NONFREE=ON -DBUILD_DOCS_JS_BINDINGS=OFF -DBUILD_SHARED_LIBS=ON -DBUILD_DOCS=ON -DOPENCV_DOCS_HAVE_DOT=YES -DBUILD_TESTS=ON -DWITH_OPENNI2=ON -DWITH_GDCM=ON -DPYTHON_DEFAULT_EXECUTABLE=/usr/bin/python3 -DOPENCV_EXTRA_MODULES_PATH=/home/ci/opencv_contrib/modules -DWITH_GDAL=ON -DBUILD_EXAMPLES=ON  -DBUILD_PERF_TESTS=ON -DWITH_IPP=OFF'
@@ -13,22 +18,18 @@ env:
   OPENCV_SRC: /home/ci/opencv
   OPENCV_BUILD: /home/ci/opencv-build
   JAVA_DOC: /home/ci/opencv-build/doc/doxygen/html/javadoc
-  SPHINX_CMAKE_OPTIONS: '-DDOXYGEN_EXECUTABLE=/opt/doxygen-1.12.0/bin/doxygen -DSPHINX_BUILD=/opt/sphinx-venv/bin/sphinx-build -DSPHINX_BUILD_DIAGRAMS=ON'
 
 jobs:
 
   build-docs:
-    name: Build Docs ${{ matrix.branch }}
+    name: Build Docs 4.x
     runs-on: ubuntu-22.04
     container:
       image: quay.io/opencv-ci/opencv-docs-jdk-js-22.04:20261118
       options: --user ci
-    strategy:
-      matrix:
-        branch: [4.x, 5.x]
     env:
-      SOURCE_BRANCH_NAME: ${{ github.head_ref || matrix.branch }}
-      TARGET_BRANCH_NAME: ${{ github.base_ref || matrix.branch }}
+      SOURCE_BRANCH_NAME: ${{ github.head_ref || '4.x' }}
+      TARGET_BRANCH_NAME: ${{ github.base_ref || '4.x' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -40,7 +41,7 @@ jobs:
 
       - name: Force TARGET_BRANCH_NAME (if in ci-gha-workflow repo)
         if: ${{ github.event.repository.name == 'ci-gha-workflow' }}
-        run: echo "TARGET_BRANCH_NAME=${{ matrix.branch }}" >> $GITHUB_ENV
+        run: echo "TARGET_BRANCH_NAME=4.x" >> $GITHUB_ENV
 
       - name: Info
         run: |
@@ -89,50 +90,16 @@ jobs:
           node tests.js
 
       - name: Configure Doxygen
-        if: matrix.branch == '4.x'
         run: |
           mkdir -p $HOME/build
           cd $HOME/build
           cmake ${{ env.EXTRA_CMAKE_OPTIONS }} ${{ env.OPENCV_DOCKER_WORKDIR }}
 
       - name: Build Doxygen
-        if: matrix.branch == '4.x'
         working-directory: ${{ env.HOME }}/build
         run: cmake --build . --config release --target doxygen -- -j$(nproc) 2>&1 | tee log.txt
 
-      - name: Configure Sphinx
-        if: matrix.branch == '5.x'
-        run: |
-          mkdir -p "$HOME/build/docs_sphinx"
-          cmake -E copy "$HOME/build/js/bin/opencv.js" "$HOME/build/docs_sphinx/opencv.js"
-          cd "$HOME/build"
-          cmake ${{ env.EXTRA_CMAKE_OPTIONS }} ${{ env.SPHINX_CMAKE_OPTIONS }} ${{ env.OPENCV_DOCKER_WORKDIR }}
-
-      - name: Build Sphinx
-        if: matrix.branch == '5.x'
-        working-directory: ${{ env.HOME }}/build
-        run: |
-          cmake --build . --config release --target sphinx -- -j$(nproc) 2>&1 | tee sphinx.log
-          test -s "$HOME/build/docs_sphinx/html/index.html"
-
-      - name: Stage Sphinx Docs
-        if: matrix.branch == '5.x'
-        run: |
-          mkdir -p "$HOME/publish/doc/doxygen/html"
-          mkdir -p "$HOME/publish/js/bin"
-          cmake -E copy_directory \
-            "$HOME/build/docs_sphinx/html" \
-            "$HOME/publish/doc/doxygen/html"
-          cmake -E copy_directory \
-            "${{ env.JAVA_DOC }}" \
-            "$HOME/publish/doc/doxygen/html/javadoc"
-          cmake -E copy \
-            "$HOME/build/js/bin/opencv.js" \
-            "$HOME/publish/js/bin/opencv.js"
-          test -s "$HOME/publish/doc/doxygen/html/index.html"
-
       - name: Archive Doxygen Docs
-        if: matrix.branch == '4.x'
         uses: actions/upload-artifact@v7
         with:
           name: opencv-docs-4.x
@@ -141,12 +108,8 @@ jobs:
             ${{ env.HOME }}/build/js/bin/opencv.js
           if-no-files-found: error
 
-      - name: Archive Sphinx Docs
-        if: matrix.branch == '5.x'
-        uses: actions/upload-artifact@v7
-        with:
-          name: opencv-docs-5.x
-          path: |
-            ${{ env.HOME }}/publish/doc/doxygen/html
-            ${{ env.HOME }}/publish/js/bin/opencv.js
-          if-no-files-found: error
+  build-docs-5x:
+    uses: ./.github/workflows/build_docs_5x.yaml
+    with:
+      publish: true
+      cold: ${{ inputs.cold_5x || false }}
