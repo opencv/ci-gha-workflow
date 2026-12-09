@@ -9,6 +9,10 @@ on:
       cold:
         type: boolean
         default: false
+      docs_only:
+        description: Skip building and testing opencv.js on docs-only PRs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -70,21 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [sphinx, js, javadoc]
-        include:
-          - component: sphinx
-            cache_path: |
-              /home/ci/build/docs_sphinx/html
-              /home/ci/build/log.txt
-            artifact_path: /home/ci/build/docs_sphinx/html
-          - component: js
-            cache_path: |
-              /home/ci/build/js/bin/*
-              !/home/ci/build/js/bin/node_modules
-            artifact_path: /home/ci/build/js/bin/opencv.js
-          - component: javadoc
-            cache_path: /home/ci/opencv-build/doc/doxygen/html/javadoc
-            artifact_path: /home/ci/opencv-build/doc/doxygen/html/javadoc
+        component: ${{ fromJSON((inputs.docs_only && !inputs.publish) && '["sphinx", "javadoc"]' || '["sphinx", "js", "javadoc"]') }}
     container:
       image: quay.io/opencv-ci/opencv-docs-jdk-js-22.04:20261118
       options: --user ci
@@ -126,12 +116,38 @@ jobs:
           done
           key=$(printf '%s\n' "$OPENCV_REV" "${trees[@]}" | sha256sum | cut -d' ' -f1)
           echo "value=docs-5x-$RUNNER_OS-$RUNNER_ARCH-$COMPONENT-$CI_HASH-$key" >> "$GITHUB_OUTPUT"
+          case "$COMPONENT" in
+            sphinx)
+              {
+                echo "cache_path<<EOF"
+                echo "/home/ci/build/docs_sphinx/html"
+                echo "/home/ci/build/log.txt"
+                echo "EOF"
+                echo "artifact_path=/home/ci/build/docs_sphinx/html"
+              } >> "$GITHUB_OUTPUT"
+              ;;
+            js)
+              {
+                echo "cache_path<<EOF"
+                echo "/home/ci/build/js/bin/*"
+                echo "!/home/ci/build/js/bin/node_modules"
+                echo "EOF"
+                echo "artifact_path=/home/ci/build/js/bin/opencv.js"
+              } >> "$GITHUB_OUTPUT"
+              ;;
+            javadoc)
+              {
+                echo "cache_path=/home/ci/opencv-build/doc/doxygen/html/javadoc"
+                echo "artifact_path=/home/ci/opencv-build/doc/doxygen/html/javadoc"
+              } >> "$GITHUB_OUTPUT"
+              ;;
+          esac
       - name: Restore build output
         if: ${{ !inputs.cold }}
         id: cache
         uses: actions/cache/restore@v6
         with:
-          path: ${{ matrix.cache_path }}
+          path: ${{ steps.key.outputs.cache_path }}
           key: ${{ steps.key.outputs.value }}
       - name: Configure Sphinx
         id: configure
@@ -164,14 +180,14 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true' && (github.event_name == 'pull_request' || inputs.publish)
         uses: actions/cache/save@v6
         with:
-          path: ${{ matrix.cache_path }}
+          path: ${{ steps.key.outputs.cache_path }}
           key: ${{ steps.key.outputs.value }}
       - name: Upload component
         if: inputs.publish
         uses: actions/upload-artifact@v7
         with:
           name: docs-5x-${{ matrix.component }}
-          path: ${{ matrix.artifact_path }}
+          path: ${{ steps.key.outputs.artifact_path }}
           if-no-files-found: error
           compression-level: 1
           retention-days: 1

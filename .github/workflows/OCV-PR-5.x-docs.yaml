@@ -9,6 +9,12 @@ on:
       - '.github/workflows/build_docs_5x.yaml'
       - 'scripts/docs-5x*.sh'
   workflow_call:
+    inputs:
+      docs_only:
+        description: "Skip building and testing opencv.js on docs-only PRs"
+        default: false
+        required: false
+        type: boolean
 
 concurrency:
   group: OCV-PR-5.x-docs-${{ github.ref }}
@@ -17,3 +23,5 @@ concurrency:
 jobs:
   build:
     uses: ./.github/workflows/build_docs_5x.yaml
+    with:
+      docs_only: ${{ inputs.docs_only || false }}
