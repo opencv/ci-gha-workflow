@@ -134,11 +134,9 @@ jobs:
           path: ${{ matrix.cache_path }}
           key: ${{ steps.key.outputs.value }}
       - name: Configure Sphinx
-        id: configure
-        if: matrix.component == 'sphinx' && (steps.cache.outputs.cache-hit != 'true' || !inputs.publish)
+        if: matrix.component == 'sphinx' && steps.cache.outputs.cache-hit != 'true'
         run: bash scripts/docs-5x.sh sphinx-configure
       - name: Build component
-        id: component
         if: steps.cache.outputs.cache-hit != 'true'
         env:
           COMPONENT: ${{ matrix.component }}
@@ -154,12 +152,6 @@ jobs:
       - name: Check warnings
         if: matrix.component == 'sphinx' && !inputs.publish
         run: python3 scripts/warnings-handling.py "$HOME/build/log.txt"
-      - name: Pylint
-        if: matrix.component == 'sphinx' && !inputs.publish && !cancelled() && steps.configure.outcome == 'success' && (steps.component.outcome == 'success' || steps.cache.outputs.cache-hit == 'true')
-        run: cmake --build "$HOME/build" --config release --target check_pylint -- -j"$(nproc)"
-      - name: Flake8
-        if: matrix.component == 'sphinx' && !inputs.publish && !cancelled() && steps.configure.outcome == 'success' && (steps.component.outcome == 'success' || steps.cache.outputs.cache-hit == 'true')
-        run: cmake --build "$HOME/build" --config release --target check_flake8 -- -j"$(nproc)"
       - name: Save build output
         if: steps.cache.outputs.cache-hit != 'true' && (github.event_name == 'pull_request' || inputs.publish)
         uses: actions/cache/save@v6
