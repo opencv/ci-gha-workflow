@@ -23,7 +23,9 @@ env:
   OPENCV_TEST_DATA_PATH: '${{ github.workspace }}/opencv_extra/testdata'
   OPENCV_TEST_REQUIRE_DATA: 1
   OPENCV_TEST_CHECK_OPTIONAL_DATA: 1
-  GTEST_FILTER_STRING: '-GOTURN.memory_usage:DaSiamRPN.memory_usage:videoio/videocapture_acceleration.read/yuv420p_libx265_mp4_FFMPEG_*'
+  # Apple Silicon runners have 8 logical CPUs (and 8 GB RAM on opencv-in-macOS-ARM):
+  # two test processes use four OpenCV threads each.
+  OPENCV_FOR_THREADS_NUM: 4
 
 jobs:
   BuildAndTest:
@@ -40,10 +42,6 @@ jobs:
       if: ${{ github.event.repository.name == 'ci-gha-workflow' }}
       run: |
         echo "TARGET_BRANCH_NAME=5.x" >> $GITHUB_ENV
-    - name: Setup test environment
-      if: ${{ github.event.repository.name != 'ci-gha-workflow' }}
-      run: |
-        echo "EXTRA_GTEST_OPTIONS=--skip_unstable=1" >> $GITHUB_ENV
     - name: PR info
       timeout-minutes: 60
       run: |
@@ -94,7 +92,7 @@ jobs:
       working-directory: ${{ github.workspace }}/opencv_extra
 
     - name: Extra DNN models update
-      uses: opencv/ci-gha-workflow/.github/actions/update-dnn-models@main
+      uses: ./ci-gha-workflow/.github/actions/update-dnn-models
       timeout-minutes: 60
       with:
         target-branch-name: ${{ env.TARGET_BRANCH_NAME }}
@@ -117,156 +115,21 @@ jobs:
       timeout-minutes: 60
       run: python3 $GIT_CACHE/warnings-handling.py
       working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:3d
-      timeout-minutes: 60
+    - name: Run OpenCV C++ tests
       if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_geometry --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:calib
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_calib --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:core
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_core --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:dnn
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_dnn --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:features
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_features --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:flann
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_flann --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:highgui
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_highgui --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:imgcodecs
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_imgcodecs --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:imgproc
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_imgproc --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:objdetect
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_objdetect --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:photo
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_photo --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:ptcloud
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_ptcloud --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:stereo
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_stereo --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:stitching
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_stitching --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:video
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_video --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Accuracy:videoio
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_test_videoio --gtest_filter=${{ env.GTEST_FILTER_STRING }} --test_threads=$PARALLEL_JOBS ${{ env.EXTRA_GTEST_OPTIONS }}
-      working-directory: ${{ github.workspace }}/build
-    - name: Performance:3d
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_perf_geometry --perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1 --gtest_filter=${{ env.GTEST_FILTER_STRING }} --perf_threads=$PARALLEL_JOBS
-      working-directory: ${{ github.workspace }}/build
-    - name: Performance:calib
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_perf_calib --perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1 --gtest_filter=${{ env.GTEST_FILTER_STRING }} --perf_threads=$PARALLEL_JOBS
-      working-directory: ${{ github.workspace }}/build
-    - name: Performance:core
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_perf_core --perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1 --gtest_filter=${{ env.GTEST_FILTER_STRING }} --perf_threads=$PARALLEL_JOBS
-      working-directory: ${{ github.workspace }}/build
-    - name: Performance:dnn
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_perf_dnn --perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1 --gtest_filter=${{ env.GTEST_FILTER_STRING }} --perf_threads=$PARALLEL_JOBS
-      working-directory: ${{ github.workspace }}/build
-    - name: Performance:features
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_perf_features --perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1 --gtest_filter=${{ env.GTEST_FILTER_STRING }} --perf_threads=$PARALLEL_JOBS
-      working-directory: ${{ github.workspace }}/build
-    - name: Performance:imgcodecs
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_perf_imgcodecs --perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1 --gtest_filter=${{ env.GTEST_FILTER_STRING }} --perf_threads=$PARALLEL_JOBS
-      working-directory: ${{ github.workspace }}/build
-    - name: Performance:imgproc
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_perf_imgproc --perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1 --gtest_filter=${{ env.GTEST_FILTER_STRING }} --perf_threads=$PARALLEL_JOBS
-      working-directory: ${{ github.workspace }}/build
-    - name: Performance:objdetect
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_perf_objdetect --perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1 --gtest_filter=${{ env.GTEST_FILTER_STRING }} --perf_threads=$PARALLEL_JOBS
-      working-directory: ${{ github.workspace }}/build
-    - name: Performance:photo
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_perf_photo --perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1 --gtest_filter=${{ env.GTEST_FILTER_STRING }} --perf_threads=$PARALLEL_JOBS
-      working-directory: ${{ github.workspace }}/build
-    - name: Performance:ptcloud
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_perf_ptcloud --perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1 --gtest_filter=${{ env.GTEST_FILTER_STRING }} --perf_threads=$PARALLEL_JOBS
-      working-directory: ${{ github.workspace }}/build
-    - name: Performance:stereo
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_perf_stereo --perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1 --gtest_filter=${{ env.GTEST_FILTER_STRING }} --perf_threads=$PARALLEL_JOBS
-      working-directory: ${{ github.workspace }}/build
-    - name: Performance:stitching
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_perf_stitching --perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1 --gtest_filter=${{ env.GTEST_FILTER_STRING }} --perf_threads=$PARALLEL_JOBS
-      working-directory: ${{ github.workspace }}/build
-    - name: Performance:video
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_perf_video --perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1 --gtest_filter=${{ env.GTEST_FILTER_STRING }} --perf_threads=$PARALLEL_JOBS
-      working-directory: ${{ github.workspace }}/build
-    - name: Performance:videoio
-      timeout-minutes: 60
-      if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
-      run: ./bin/opencv_perf_videoio --perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1 --gtest_filter=${{ env.GTEST_FILTER_STRING }} --perf_threads=$PARALLEL_JOBS
-      working-directory: ${{ github.workspace }}/build
+      uses: ./ci-gha-workflow/run-tests
+      with:
+        workdir: '${{ github.workspace }}'
+        builddir: build
+        logdir: '${{ github.workspace }}/build'
+        scripts_path: ci-gha-workflow/scripts
+        plan: test-plan-macos-5.x.json
+        suite: "[ 'main' ]"
+        filter: "[ 'macos-common', 'macos-arm64' ]"
+        options: ${{ github.event.repository.name == 'ci-gha-workflow' && 'infra' || 'default' }}
+        timeout: 15
+        jobs: 2
+        suffix: macos-arm64_5.x
     - name: Python3
       timeout-minutes: 60
       if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}

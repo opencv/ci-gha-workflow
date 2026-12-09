@@ -34,7 +34,14 @@
         ]
     },
     "filters": {
-        "macos-common": {}
+        "macos-common": {},
+        "macos-arm64": {
+            "opencv_": [
+                "GOTURN.memory_usage",
+                "DaSiamRPN.memory_usage",
+                "videoio/videocapture_acceleration.read/yuv420p_libx265_mp4_FFMPEG_*"
+            ]
+        }
     },
     "options": {
         "default": {
