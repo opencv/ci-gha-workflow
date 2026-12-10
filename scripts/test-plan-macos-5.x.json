@@ -31,6 +31,24 @@
             "opencv_perf_stitching",
             "opencv_perf_video",
             "opencv_perf_videoio"
+        ],
+        "main-accuracy": [
+            "opencv_test_geometry",
+            "opencv_test_calib",
+            "opencv_test_core",
+            "opencv_test_dnn",
+            "opencv_test_features",
+            "opencv_test_flann",
+            "opencv_test_highgui",
+            "opencv_test_imgcodecs",
+            "opencv_test_imgproc",
+            "opencv_test_objdetect",
+            "opencv_test_photo",
+            "opencv_test_ptcloud",
+            "opencv_test_stereo",
+            "opencv_test_stitching",
+            "opencv_test_video",
+            "opencv_test_videoio"
         ]
     },
     "filters": {

@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - '.github/workflows/OCV-PR-5.x-macOS-x86_64.yaml'
+      - 'setup-ccache/*'
+      - 'scripts/test-plan-macos-5.x.json'
   workflow_call:
 
 concurrency:
@@ -41,16 +43,6 @@ jobs:
       if: ${{ github.event.repository.name == 'ci-gha-workflow' }}
       run: |
         echo "TARGET_BRANCH_NAME=5.x" >> "$GITHUB_ENV"
-    - name: Set up ccache
-      run: |
-        cache_dir="$HOME/Library/Caches/ccache"
-        mkdir -p "$cache_dir"
-        echo "CCACHE_DIR=$cache_dir" >> "$GITHUB_ENV"
-        export CCACHE_DIR="$cache_dir"
-        ccache --version
-        ccache --max-size=10G
-        ccache --zero-stats
-        ccache --show-stats
     - name: PR info
       timeout-minutes: 60
       run: |
@@ -58,9 +50,9 @@ jobs:
         echo "PR Author fork: ${{ env.PR_AUTHOR_FORK }}"
         echo "Source branch name: ${{ env.SOURCE_BRANCH_NAME }}"
         echo "Target branch name: ${{ env.TARGET_BRANCH_NAME }}"
-    - name: Clean
+    - name: Clean build directory
       timeout-minutes: 60
-      run: find . -mindepth 1 -delete
+      run: rm -rf build
       working-directory: ${{ github.workspace }}
     - name: Checkout workflow repository
       uses: actions/checkout@v4
@@ -68,9 +60,27 @@ jobs:
         repository: opencv/ci-gha-workflow
         ref: ${{ github.repository == 'opencv/ci-gha-workflow' && github.ref || 'main' }}
         path: ci-gha-workflow
+    - name: Set up ccache
+      uses: ./ci-gha-workflow/setup-ccache
+      with:
+        dir: '$HOME/Library/Caches/ccache-pr-5.x'
+        max_size: '12G'
+        base_dir: '${{ github.workspace }}'
     - name: Fetch opencv
       timeout-minutes: 60
-      run: git clone --branch ${{ env.TARGET_BRANCH_NAME }} --reference $GIT_CACHE/opencv.git https://github.com/opencv/opencv.git
+      run: |
+        if [ -d opencv/.git ] && git -C opencv rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+          rm -f opencv/.git/MERGE_HEAD opencv/.git/MERGE_MSG opencv/.git/MERGE_MODE
+          if git -C opencv remote set-url origin https://github.com/opencv/opencv.git \
+            && git -C opencv fetch --no-tags origin "${{ env.TARGET_BRANCH_NAME }}" \
+            && git -C opencv checkout -B "${{ env.TARGET_BRANCH_NAME }}" FETCH_HEAD \
+            && git -C opencv reset --hard FETCH_HEAD \
+            && git -C opencv clean -ffdx; then
+            exit 0
+          fi
+        fi
+        rm -rf opencv
+        git clone --single-branch --no-tags --branch ${{ env.TARGET_BRANCH_NAME }} --reference $GIT_CACHE/opencv.git https://github.com/opencv/opencv.git
       working-directory: ${{ github.workspace }}
     - name: Merge opencv with ${{ env.SOURCE_BRANCH_NAME }} branch
       timeout-minutes: 60
@@ -79,7 +89,19 @@ jobs:
       working-directory: ${{ github.workspace }}/opencv
     - name: Clone opencv_extra
       timeout-minutes: 60
-      run: git clone --single-branch --branch ${{ env.TARGET_BRANCH_NAME }} --reference $GIT_CACHE/opencv_extra.git https://github.com/opencv/opencv_extra.git
+      run: |
+        if [ -d opencv_extra/.git ] && git -C opencv_extra rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+          rm -f opencv_extra/.git/MERGE_HEAD opencv_extra/.git/MERGE_MSG opencv_extra/.git/MERGE_MODE
+          if git -C opencv_extra remote set-url origin https://github.com/opencv/opencv_extra.git \
+            && git -C opencv_extra fetch --no-tags origin "${{ env.TARGET_BRANCH_NAME }}" \
+            && git -C opencv_extra checkout -B "${{ env.TARGET_BRANCH_NAME }}" FETCH_HEAD \
+            && git -C opencv_extra reset --hard FETCH_HEAD \
+            && git -C opencv_extra clean -ffdx; then
+            exit 0
+          fi
+        fi
+        rm -rf opencv_extra
+        git clone --single-branch --no-tags --branch ${{ env.TARGET_BRANCH_NAME }} --reference $GIT_CACHE/opencv_extra.git https://github.com/opencv/opencv_extra.git
       working-directory: ${{ github.workspace }}
     - name: Merge opencv_extra with ${{ env.SOURCE_BRANCH_NAME }} branch
       timeout-minutes: 60
@@ -125,7 +147,7 @@ jobs:
         logdir: '${{ github.workspace }}/build'
         scripts_path: ci-gha-workflow/scripts
         plan: test-plan-macos-5.x.json
-        suite: "[ 'main' ]"
+        suite: "[ 'main-accuracy' ]"
         filter: "[ 'macos-common' ]"
         options: ${{ github.event.repository.name == 'ci-gha-workflow' && 'infra' || 'default' }}
         timeout: 15
