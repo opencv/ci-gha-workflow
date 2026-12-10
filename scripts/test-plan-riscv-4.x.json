@@ -16,8 +16,18 @@
             "opencv_test_imgproc"
         ],
         "pr": [
-            "opencv_test_core",
-            "opencv_test_imgproc",
+            "opencv_test_core_shard_0",
+            "opencv_test_core_shard_1",
+            "opencv_test_core_shard_2",
+            "opencv_test_core_shard_3",
+            "opencv_test_core_shard_4",
+            "opencv_test_core_shard_5",
+            "opencv_test_core_shard_6",
+            "opencv_test_core_shard_7",
+            "opencv_test_imgproc_shard_0",
+            "opencv_test_imgproc_shard_1",
+            "opencv_test_imgproc_shard_2",
+            "opencv_test_imgproc_shard_3",
             "opencv_test_dnn"
         ]
     },
@@ -145,8 +155,49 @@
             "args": {
                 "test": "--skip_unstable=1"
             },
-            "exe": {},
-            "env": {}
+            "exe": {
+                "opencv_test_core_shard_0": "opencv_test_core",
+                "opencv_test_core_shard_1": "opencv_test_core",
+                "opencv_test_core_shard_2": "opencv_test_core",
+                "opencv_test_core_shard_3": "opencv_test_core",
+                "opencv_test_core_shard_4": "opencv_test_core",
+                "opencv_test_core_shard_5": "opencv_test_core",
+                "opencv_test_core_shard_6": "opencv_test_core",
+                "opencv_test_core_shard_7": "opencv_test_core",
+                "opencv_test_imgproc_shard_0": "opencv_test_imgproc",
+                "opencv_test_imgproc_shard_1": "opencv_test_imgproc",
+                "opencv_test_imgproc_shard_2": "opencv_test_imgproc",
+                "opencv_test_imgproc_shard_3": "opencv_test_imgproc"
+            },
+            "env": {
+                "opencv_test_core_shard_0": { "GTEST_TOTAL_SHARDS": "8", "GTEST_SHARD_INDEX": "0" },
+                "opencv_test_core_shard_1": { "GTEST_TOTAL_SHARDS": "8", "GTEST_SHARD_INDEX": "1" },
+                "opencv_test_core_shard_2": { "GTEST_TOTAL_SHARDS": "8", "GTEST_SHARD_INDEX": "2" },
+                "opencv_test_core_shard_3": { "GTEST_TOTAL_SHARDS": "8", "GTEST_SHARD_INDEX": "3" },
+                "opencv_test_core_shard_4": { "GTEST_TOTAL_SHARDS": "8", "GTEST_SHARD_INDEX": "4" },
+                "opencv_test_core_shard_5": { "GTEST_TOTAL_SHARDS": "8", "GTEST_SHARD_INDEX": "5" },
+                "opencv_test_core_shard_6": { "GTEST_TOTAL_SHARDS": "8", "GTEST_SHARD_INDEX": "6" },
+                "opencv_test_core_shard_7": { "GTEST_TOTAL_SHARDS": "8", "GTEST_SHARD_INDEX": "7" },
+                "opencv_test_imgproc_shard_0": { "GTEST_TOTAL_SHARDS": "4", "GTEST_SHARD_INDEX": "0" },
+                "opencv_test_imgproc_shard_1": { "GTEST_TOTAL_SHARDS": "4", "GTEST_SHARD_INDEX": "1" },
+                "opencv_test_imgproc_shard_2": { "GTEST_TOTAL_SHARDS": "4", "GTEST_SHARD_INDEX": "2" },
+                "opencv_test_imgproc_shard_3": { "GTEST_TOTAL_SHARDS": "4", "GTEST_SHARD_INDEX": "3" }
+            },
+            "estimated_duration_seconds": {
+                "opencv_test_imgproc_shard_0": 225,
+                "opencv_test_imgproc_shard_1": 225,
+                "opencv_test_imgproc_shard_2": 225,
+                "opencv_test_imgproc_shard_3": 225,
+                "opencv_test_core_shard_0": 195,
+                "opencv_test_core_shard_1": 195,
+                "opencv_test_core_shard_2": 195,
+                "opencv_test_core_shard_3": 195,
+                "opencv_test_core_shard_4": 195,
+                "opencv_test_core_shard_5": 195,
+                "opencv_test_core_shard_6": 195,
+                "opencv_test_core_shard_7": 195,
+                "opencv_test_dnn": 154
+            }
         }
     }
 }
