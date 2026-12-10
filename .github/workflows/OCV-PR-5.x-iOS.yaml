@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - '.github/workflows/OCV-PR-5.x-iOS.yaml'
+      - 'setup-ccache/*'
   workflow_call:
   workflow_dispatch:
   schedule:
@@ -33,6 +34,9 @@ jobs:
           else
             echo "BUILD_PRECOMMIT=1" >> $GITHUB_ENV
           fi
+          if [[ -n "${BINARIES_CACHE:-}" ]]; then
+            echo "OPENCV_DOWNLOAD_PATH=${BINARIES_CACHE}" >> $GITHUB_ENV
+          fi
       - name: PR info
         timeout-minutes: 60
         run: |
@@ -43,9 +47,21 @@ jobs:
       - name: Clean
         timeout-minutes: 60
         run: cd ${{ github.workspace }} && find . -mindepth 1 -delete
+      - name: Checkout workflow repository
+        uses: actions/checkout@v4
+        with:
+          repository: opencv/ci-gha-workflow
+          ref: ${{ github.repository == 'opencv/ci-gha-workflow' && github.ref || 'main' }}
+          path: ci-gha-workflow
+      - name: Set up ccache
+        uses: ./ci-gha-workflow/setup-ccache
+        with:
+          dir: '$HOME/Library/Caches/ccache-ios-5.x'
+          max_size: '8G'
+          base_dir: '${{ github.workspace }}'
       - name: Fetch opencv
         timeout-minutes: 60
-        run: cd ${{ github.workspace }} && git clone --branch ${{ env.TARGET_BRANCH_NAME }} --reference $GIT_CACHE/opencv.git https://github.com/opencv/opencv.git opencv
+        run: cd ${{ github.workspace }} && git clone --single-branch --branch ${{ env.TARGET_BRANCH_NAME }} --reference $GIT_CACHE/opencv.git https://github.com/opencv/opencv.git opencv
       - name: Merge opencv with ${{ env.SOURCE_BRANCH_NAME }} branch
         timeout-minutes: 60
         if: ${{ startsWith(github.event.repository.name, 'opencv') && github.event_name == 'pull_request' }}
@@ -56,8 +72,12 @@ jobs:
         timeout-minutes: 120
         run: |
           cd ${{ github.workspace }} && python3 opencv/platforms/ios/build_framework.py --iphoneos_archs arm64 --iphonesimulator_archs x86_64 ios
+      - name: ccache statistics
+        if: ${{ always() }}
+        run: ccache --show-stats
       - name: Create Artifact
         timeout-minutes: 10
+        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || env.RUNNER_DEBUG == 1 }}
         run: cd ${{ github.workspace }}/ios && zip -r -9 -y opencv-5.x-ios-framework.zip opencv2.framework
       - name: Upload Artifact
         timeout-minutes: 60
