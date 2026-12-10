@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - '.github/workflows/OCV-PR-5.x-ARM64-Debug.yaml'
+      - 'scripts/test-plan-5.x.json'
   workflow_call:
     inputs:
       workflow_branch:
@@ -145,7 +146,8 @@ jobs:
       if: ${{ !cancelled() && steps.build-opencv.outcome == 'success' }}
       uses: ./ci-gha-workflow/run-tests
       env:
-        OPENCV_FOR_THREADS_NUM: 4
+        # Keep the 16-thread budget (8 workers x 2 threads) to accelerate mostly single-threaded Debug tests.
+        OPENCV_FOR_THREADS_NUM: 2
         OPENBLAS_NUM_THREADS: 1
       with:
         workdir: '${{ env.HOME }}'
@@ -157,7 +159,7 @@ jobs:
         filter: "[ 'arm-debug' ]"
         options: 'arm-debug'
         timeout: '60'
-        jobs: '4'
+        jobs: '8'
         enable_python: 'true'
         enable_java: 'true'
         wrapper: 'xvfb-run -a'
