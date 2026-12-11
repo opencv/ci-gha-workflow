@@ -9,6 +9,7 @@ on:
       - 'checkout-and-merge/*'
       - 'configure-and-build/*'
       - 'run-tests/*'
+      - 'setup-ccache/*'
       - 'scripts/runner.py'
       - 'scripts/test-plan-riscv-*.json'
   workflow_call:
@@ -74,8 +75,6 @@ jobs:
         - /mnt/cache/ci_cache/opencv:/home/ci/.ccache
         - /mnt/cache/binaries_cache:/home/ci/binaries_cache
     env:
-      CCACHE_DIR: '/home/ci/.ccache'
-      CCACHE_MAXSIZE: '8G'
       OPENCV_DOWNLOAD_PATH: '/home/ci/binaries_cache'
       GIT_CACHE_DOCKER: '/home/ci/git_cache'
       CMAKE_OPT: >-
@@ -96,6 +95,13 @@ jobs:
       with:
         repository: opencv/ci-gha-workflow
         ref: "${{ github.repository == 'opencv/ci-gha-workflow' && github.ref || inputs.workflow_branch }}"
+
+    - name: Set up ccache
+      uses: ./setup-ccache
+      with:
+        dir: '/home/ci/.ccache/riscv-${{ matrix.branch }}'
+        max_size: '16G'
+        base_dir: '${{ env.HOME }}'
 
     - name: Checkout and merge OpenCV
       uses: ./checkout-and-merge
@@ -122,6 +128,8 @@ jobs:
         OPENCV_TEST_DATA_PATH: '${{ env.HOME }}/opencv_extra/testdata'
         OPENCV_TEST_REQUIRE_DATA: 0
         OPENCV_TEST_CHECK_OPTIONAL_DATA: 0
+        # The RU RISC-V runners have 20 CPUs: six QEMU workers use two OpenCV threads each.
+        OPENCV_FOR_THREADS_NUM: 2
       with:
         workdir: '${{ env.HOME }}'
         builddir: 'build'
@@ -134,7 +142,7 @@ jobs:
         enable_python: "false"
         enable_java: "false"
         suffix: '${{ matrix.version }}_${{ matrix.branch }}_hal-${{ matrix.hal }}'
-        jobs: "2"
+        jobs: "6"
         fail_fast: ${{ inputs.fast }}
 
     - if: ${{ !cancelled() && env.WARNINGS == '1' }}
