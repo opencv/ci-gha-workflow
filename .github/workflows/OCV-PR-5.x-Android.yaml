@@ -23,7 +23,10 @@ env:
   GIT_CACHE_DOCKER: '/home/ci/git_cache'
   OPENCV_DOCKER_WORKDIR: '/home/ci/opencv'
   OPENCV_DOWNLOAD_PATH: '/home/ci/binaries_cache'
-  OPENCV_GRADLE_VERBOSE_OPTIONS: '--offline -i'
+  # Override the container's GRADLE_OPTS (-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2)
+  # so the 40-core runner reuses a Gradle daemon and parallelizes the 13 sample subprojects.
+  GRADLE_OPTS: '-Dorg.gradle.daemon=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=8 -Dorg.gradle.caching=true'
+  OPENCV_GRADLE_VERBOSE_OPTIONS: '--offline --parallel --build-cache --max-workers=8 -i'
 
 jobs:
   BuildAndTestSDK:
@@ -133,6 +136,9 @@ jobs:
         run: |
           cd /home/ci/build
           "${{ env.OPENCV_DOCKER_WORKDIR }}/platforms/android/build-tests/test_gradle_aar.sh" OpenCV-android-sdk /home/ci/build/outputs/maven_repo
+      - name: Stop Gradle daemon
+        if: ${{ always() }}
+        run: gradle --stop || true
       - name: Create Packages
         timeout-minutes: 60
         if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || env.RUNNER_DEBUG == 1 }}
