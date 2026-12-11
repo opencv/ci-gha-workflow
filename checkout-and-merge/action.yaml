@@ -32,24 +32,86 @@ runs:
     run: |
       git config --global url."https://x-access-token:${{ inputs.repo-token }}@github.com/".insteadOf "https://github.com"
 
-  # opencv
-
-  - if: ${{ contains(inputs.repos, 'main') }}
+  - if: ${{ contains(inputs.repos, 'main') || contains(inputs.repos, 'contrib') || contains(inputs.repos, 'extra') }}
     working-directory: ${{ inputs.workdir }}
     shell: bash
+    env:
+      CHECKOUT_REPOS: ${{ inputs.repos }}
+      TARGET_BRANCH: ${{ inputs.target_branch }}
+      GIT_CACHE_ROOT: ${{ inputs.gitcache }}
     run: |
-      echo "::group::Clone opencv"
-      rm -rf opencv
-      git clone \
-        --reference-if-able ${{ inputs.gitcache }}/opencv.git \
-        --single-branch \
-        --branch ${{ inputs.target_branch }} \
-        https://github.com/opencv/opencv.git
-        cd opencv
-        git config user.email "opencv.ci"
-        git config user.name "opencv.ci"
-        git config pull.rebase false
-      echo "::endgroup::"
+      sync_repo() {
+        local repo="$1"
+        local url="https://github.com/opencv/${repo}.git"
+        local cache_repo=""
+
+        echo "::group::Clone ${repo}"
+        if [ -n "${GIT_CACHE_ROOT}" ]; then
+          cache_repo="${GIT_CACHE_ROOT}/${repo}.git"
+          if [ ! -d "${cache_repo}/objects" ]; then
+            if mkdir -p "${GIT_CACHE_ROOT}" 2>/dev/null; then
+              local tmp_cache="${cache_repo}.tmp.$$"
+              rm -rf "${tmp_cache}"
+              if git clone --bare --no-tags --single-branch --branch "${TARGET_BRANCH}" "${url}" "${tmp_cache}"; then
+                touch "${tmp_cache}/.ci-managed"
+                if [ ! -d "${cache_repo}/objects" ] && mv "${tmp_cache}" "${cache_repo}" 2>/dev/null; then
+                  echo "Bootstrapped local git cache at ${cache_repo}"
+                else
+                  rm -rf "${tmp_cache}"
+                fi
+              else
+                rm -rf "${tmp_cache}"
+              fi
+            fi
+          elif [ -f "${cache_repo}/.ci-managed" ]; then
+            git --git-dir="${cache_repo}" fetch --no-tags origin "+refs/heads/${TARGET_BRANCH}:refs/heads/${TARGET_BRANCH}" || true
+          fi
+        fi
+
+        local reused=0
+        if [ -d "${repo}/.git" ] && git -C "${repo}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+          rm -f "${repo}/.git/MERGE_HEAD" "${repo}/.git/MERGE_MSG" "${repo}/.git/MERGE_MODE"
+          if git -C "${repo}" remote set-url origin "${url}" \
+            && git -C "${repo}" fetch --no-tags origin "${TARGET_BRANCH}" \
+            && git -C "${repo}" checkout -B "${TARGET_BRANCH}" FETCH_HEAD \
+            && git -C "${repo}" reset --hard FETCH_HEAD \
+            && git -C "${repo}" clean -ffdx; then
+            reused=1
+          fi
+        fi
+
+        if [ "${reused}" -eq 0 ]; then
+          rm -rf "${repo}"
+          local ref_args=()
+          if [ -n "${cache_repo}" ]; then
+            ref_args=(--reference-if-able "${cache_repo}")
+          fi
+          git clone \
+            "${ref_args[@]}" \
+            --no-tags \
+            --single-branch \
+            --branch "${TARGET_BRANCH}" \
+            "${url}" \
+            "${repo}"
+        fi
+
+        git -C "${repo}" config user.email "opencv.ci"
+        git -C "${repo}" config user.name "opencv.ci"
+        git -C "${repo}" config pull.rebase false
+        echo "::endgroup::"
+      }
+
+      if [[ "${CHECKOUT_REPOS}" == *main* ]]; then
+        sync_repo opencv
+      fi
+      if [[ "${CHECKOUT_REPOS}" == *contrib* ]]; then
+        sync_repo opencv_contrib
+      fi
+      if [[ "${CHECKOUT_REPOS}" == *extra* ]]; then
+        sync_repo opencv_extra
+      fi
+
+  # opencv
 
   - if: ${{ github.event.repository.name != 'ci-gha-workflow' && contains(inputs.repos, 'main') && inputs.source_branch }}
     working-directory: ${{ inputs.workdir }}
@@ -65,24 +127,7 @@ runs:
       git -C opencv pull -v "https://github.com/${{ inputs.author }}/opencv" "${{ inputs.source_branch }}"
       echo "::endgroup::"
 
-  #  opencv_contrib
-
-  - if: ${{ contains(inputs.repos, 'contrib') }}
-    working-directory: ${{ inputs.workdir }}
-    shell: bash
-    run: |
-      echo "::group::Clone opencv_contrib"
-      rm -rf opencv_contrib
-      git clone \
-        --reference-if-able ${{ inputs.gitcache }}/opencv_contrib.git \
-        --single-branch \
-        --branch ${{ inputs.target_branch }} \
-        https://github.com/opencv/opencv_contrib.git
-        cd opencv_contrib
-        git config user.email "opencv.ci"
-        git config user.name "opencv.ci"
-        git config pull.rebase false
-      echo "::endgroup::"
+  # opencv_contrib
 
   - if: ${{ github.event.repository.name != 'ci-gha-workflow' && contains(inputs.repos, 'contrib') && inputs.source_branch }}
     working-directory: ${{ inputs.workdir }}
@@ -99,23 +144,6 @@ runs:
       echo "::endgroup::"
 
   # opencv_extra
-
-  - if: ${{ contains(inputs.repos, 'extra') }}
-    working-directory: ${{ inputs.workdir }}
-    shell: bash
-    run: |
-      echo "::group::Clone opencv_extra"
-      rm -rf opencv_extra
-      git clone \
-        --reference-if-able ${{ inputs.gitcache }}/opencv_extra.git \
-        --single-branch \
-        --branch ${{ inputs.target_branch }} \
-        https://github.com/opencv/opencv_extra.git
-        cd opencv_extra
-        git config user.email "opencv.ci"
-        git config user.name "opencv.ci"
-        git config pull.rebase false
-      echo "::endgroup::"
 
   - if: ${{ github.event.repository.name != 'ci-gha-workflow' && contains(inputs.repos, 'extra') && inputs.source_branch }}
     working-directory: ${{ inputs.workdir }}
