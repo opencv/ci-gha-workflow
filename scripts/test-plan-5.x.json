@@ -194,7 +194,38 @@
                 "test": "--skip_unstable=1",
                 "perf": "--perf_impl=plain --perf_min_samples=1 --perf_force_samples=1 --perf_verify_sanity --skip_unstable=1"
             },
-            "serial": [ "opencv_perf_", "opencv_test_highgui", "opencv_test_videoio" ]
+            "estimated_duration_seconds": {
+                "opencv_test_core": 290,
+                "opencv_test_dnn": 255,
+                "opencv_perf_core": 230,
+                "opencv_perf_imgproc": 205,
+                "opencv_test_features": 200,
+                "opencv_test_calib": 160,
+                "opencv_perf_ptcloud": 120,
+                "opencv_test_imgproc": 110,
+                "opencv_perf_dnn": 108,
+                "opencv_test_video": 86,
+                "opencv_test_videoio": 70,
+                "opencv_perf_stitching": 68,
+                "opencv_test_imgcodecs": 66,
+                "opencv_test_objdetect": 62,
+                "opencv_perf_imgcodecs": 52,
+                "opencv_test_geometry": 30,
+                "opencv_test_photo": 25,
+                "opencv_perf_video": 25,
+                "opencv_test_stereo": 5,
+                "opencv_test_stitching": 5,
+                "opencv_perf_stereo": 5,
+                "opencv_perf_features": 5,
+                "opencv_perf_objdetect": 4,
+                "opencv_perf_videoio": 4,
+                "opencv_perf_photo": 3,
+                "opencv_perf_geometry": 2,
+                "opencv_perf_calib": 2,
+                "opencv_test_flann": 1,
+                "opencv_test_highgui": 1
+            },
+            "serial": [ "opencv_test_highgui", "opencv_test_videoio", "opencv_perf_videoio" ]
         },
         "arm": {
             "wrap": {

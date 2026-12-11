@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - '.github/workflows/OCV-PR-Linux-Alpine.yaml'
+      - 'setup-ccache/*'
+      - 'scripts/test-plan-5.x.json'
       # TODO: are following paths necessary?
       # - 'checkout-and-merge/*'
       # - 'configure-and-build/*'
@@ -61,12 +63,11 @@ jobs:
     env:
       ANT_HOME: '/usr/share/ant'
       DNN_MODELS: '/opt/dnn-models'
-      CCACHE_DIR: '/opt/.ccache'
-      CCACHE_MAXSIZE: '8G'
       OPENCV_DOWNLOAD_PATH: '/opt/binaries_cache'
       HOME: '/home/ci'
       MAIN_BUILD_DIR: "build"
-      OPENCV_FOR_THREADS_NUM: 8
+      OPENCV_FOR_THREADS_NUM: 4
+      OPENBLAS_NUM_THREADS: 4
       CMAKE_BUILD_PARALLEL_LEVEL: 8
     steps:
 
@@ -75,6 +76,13 @@ jobs:
       with:
         repository: opencv/ci-gha-workflow
         ref: "${{ github.repository == 'opencv/ci-gha-workflow' && github.ref || inputs.workflow_branch }}"
+
+    - name: Set up ccache
+      uses: ./setup-ccache
+      with:
+        dir: '/opt/.ccache/${{ matrix.branch }}'
+        max_size: '16G'
+        base_dir: '${{ env.HOME }}'
 
     - name: Checkout and merge OpenCV
       uses: ./checkout-and-merge
@@ -120,6 +128,7 @@ jobs:
         enable_python: "true"
         enable_java: "false"
         suffix: 'alpine3_${{ matrix.branch }}'
+        jobs: "2"
 
     - if: ${{ !cancelled() && env.WARNINGS == '1' }}
       name: Warnings check
