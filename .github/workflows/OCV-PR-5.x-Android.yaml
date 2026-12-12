@@ -24,9 +24,10 @@ env:
   OPENCV_DOCKER_WORKDIR: '/home/ci/opencv'
   OPENCV_DOWNLOAD_PATH: '/home/ci/binaries_cache'
   # Override the container's GRADLE_OPTS (-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2)
-  # so the 40-core runner reuses a Gradle daemon and parallelizes the 13 sample subprojects.
-  GRADLE_OPTS: '-Dorg.gradle.daemon=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=8 -Dorg.gradle.caching=true'
-  OPENCV_GRADLE_VERBOSE_OPTIONS: '--offline --parallel --build-cache --max-workers=8 -i'
+  # so the 40-core / 64 GB runner reuses a single Gradle daemon with enough heap (-Xmx8g,
+  # overriding the 2 GiB limit in project gradle.properties) to parallelize the 13 sample subprojects.
+  GRADLE_OPTS: '-Dorg.gradle.daemon=true -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=8 -Dorg.gradle.caching=true -Dorg.gradle.jvmargs=-Xmx8g'
+  OPENCV_GRADLE_VERBOSE_OPTIONS: '--offline --parallel --build-cache --max-workers=8 --stacktrace -i'
 
 jobs:
   BuildAndTestSDK:
