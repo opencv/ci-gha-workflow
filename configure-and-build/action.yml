@@ -40,6 +40,11 @@ runs:
         echo "::group::Configure"
         if [ "${{ inputs.clean }}" = "true" ]; then
           rm -rf '${{ inputs.builddir }}'
+        else
+          # Force Python bindings regeneration when reconfiguring an existing build
+          # directory (e.g. adding opencv_contrib whose headers are older than the
+          # previous build's generated files).
+          rm -rf '${{ inputs.builddir }}/modules/python_bindings_generator'
         fi
         mkdir -p '${{ inputs.builddir }}'
         cmake \
