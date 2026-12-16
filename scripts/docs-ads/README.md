@@ -8,13 +8,17 @@ ZIP files and upstream Sphinx and Doxygen templates stay unchanged.
 
 - Confirm AdSense site approval, the publisher and unit in `opencv-docs-ad.js`, the site's
   privacy disclosures and the content security policy. Leave Auto ads off for a single placement.
-- Configure a Google-certified consent management platform (CMP) on the Docs host.
-  It must expose the IAB TCF v2 `window.__tcfapi` stub before the deferred loader runs,
-  including outside GDPR regions. The loader does not install a CMP or infer consent.
-  Without a final decision it makes no ad request. It skips Global Privacy Control.
-  It proceeds if the CMP explicitly reports GDPR does not apply, or reports consent
-  for purpose 1 and Google Advertising Products (vendor 755). Google also reads the
-  TC string. Verify local opt-outs and applicable regional rules with the CMP.
+- Check the published European and US messages in AdSense Privacy & messaging.
+  On eligible pages the AdSense tag loads Google's consent management platform (CMP).
+  The loader uses [Google's callback queue](https://developers.google.com/funding-choices/fc-api-docs)
+  to wait for the IAB TCF API. If the site already provides that API, it listens directly.
+  Loading the tag to collect a decision contacts Google before a manual ad is requested.
+  Global Privacy Control skips this integration entirely.
+- The manual unit requires an explicit signal that GDPR does not apply or consent
+  for purpose 1 and Google Advertising Products (vendor 755). Google also reads the TC
+  string and handles US state opt-outs. Missing CMP data never authorizes the unit.
+  Check the regional choices, withdrawal links and the Docs advertising notice before
+  rolling out to additional versions.
 - Check [Google's consent guidance](https://support.google.com/adsense/answer/13554116)
   and [responsive unit sizing](https://support.google.com/adsense/answer/9183363).
 
@@ -32,6 +36,11 @@ Install this directory alongside that downloader and retain the server's configu
 With Python 3.8+ available, set `OPENCV_DOCS_ADS=1` in the job environment to prepare
 the extracted 4.x and 5.x sites. It is off by default. Check the actual destinations
 of redirects separately.
+
+Start with a single version. Staging hosts skip the Google tag by design. On the
+public host check the consent and opt-out links, one unit at most on wide screens,
+and no unit after refusal. Check code samples, the contents list and mobile layouts.
+Do not click live ads to test them.
 
 For existing versions, take a backup and work on a fresh staging copy of each
 physical version directory. Skip symlink aliases and redirects. Each root must

@@ -2,6 +2,11 @@
 /* Keep the original reading order for narrow screens and print. */
 .opencv-docs-columns { display: contents; }
 #opencv-docs-ad { display: none; }
+#opencv-docs-privacy {
+    margin: 2rem 0 1rem;
+    font: 14px/1.5 system-ui, sans-serif;
+}
+#opencv-docs-privacy summary { cursor: pointer; }
 
 @media screen and (min-width: 1280px) {
     .opencv-docs-columns {

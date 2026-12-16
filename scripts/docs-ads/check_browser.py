@@ -10,6 +10,7 @@ from prepare import ASSETS, transform
 def check(browser, *, width=1440, host='docs.opencv.org', scenario='allow'):
     with browser.new_context(viewport={'width': width, 'height': 900}, service_workers='block') as ctx:
         requests = []
+        hosted = scenario.startswith('google-')
         body = '<!-- Doxygen --><div class="contents" style="height:450px">Text</div>'
         if scenario == 'old':
             body = ('<!-- Sphinx --><div class="document">'
@@ -30,9 +31,13 @@ def check(browser, *, width=1440, host='docs.opencv.org', scenario='allow'):
             url = urlsplit(r.request.url)
             if url.hostname == 'pagead2.googlesyndication.com':
                 requests.append(url.path)
-                if scenario == 'blocked':
+                if scenario in ('blocked', 'google-blocked'):
                     return r.abort()
-                return r.fulfill(body='/* no live ads */', content_type='application/javascript',
+                tag = """
+                    window.__tcfapi = window.stub;
+                    window.googlefc.callbackQueue.forEach(entry => entry.CONSENT_API_READY());
+                """ if hosted else '/* no live ads */'
+                return r.fulfill(body=tag, content_type='application/javascript',
                                  headers={'Access-Control-Allow-Origin': '*'})
             if url.hostname == host:
                 if url.path == '/guide.html':
@@ -45,16 +50,16 @@ def check(browser, *, width=1440, host='docs.opencv.org', scenario='allow'):
         page = ctx.new_page()
         if scenario == 'gpc':
             page.add_init_script('Object.defineProperty(navigator, "globalPrivacyControl", {value:true})')
-        if scenario != 'absent':
+        if scenario != 'google-absent':
             page.add_init_script("""
-                window.__tcfapi = (cmd, version, cb) => {
+                window.stub = (cmd, version, cb) => {
                     if (cmd === 'addEventListener' && version === 2) window.handler = cb;
                 };
                 window.decide = (allowed, event = 'tcloaded') => window.handler?.({
                     cmpStatus: 'loaded', eventStatus: event, gdprApplies: true,
                     purpose: {consents: {1: allowed}}, vendor: {consents: {755: true}}
                 }, true);
-            """)
+            """ + ('' if hosted else 'window.__tcfapi = window.stub;'))
         page.goto(f'https://{host}/guide.html')
         unit = page.locator('ins.adsbygoogle')
         page.evaluate("""() => {
@@ -63,13 +68,17 @@ def check(browser, *, width=1440, host='docs.opencv.org', scenario='allow'):
             window.handler?.({cmpStatus: 'loaded', eventStatus: 'tcloaded', gdprApplies: true,
                               purpose: {consents: {1: true}}, vendor: {consents: {755: false}}}, true);
         }""")
-        assert not requests and not unit.count()
-        if scenario == 'outside':
-            page.evaluate("""window.handler({cmpStatus: 'loaded', eventStatus: 'tcloaded',
-                                              gdprApplies: false}, true)""")
-        elif scenario != 'denied':
+        assert len(requests) == int(hosted) and not unit.count()
+        assert not page.evaluate('window.adsbygoogle?.length')
+        if scenario in ('outside', 'google-outside'):
+            page.evaluate("window.handler({cmpStatus: 'loaded', gdprApplies: false}, true)")
+        elif scenario in ('denied', 'google-denied', 'google-absent', 'google-blocked'):
+            assert page.locator('#opencv-docs-privacy a').count() == 4
+            assert not page.locator('.opencv-docs-columns').count()
+            return
+        else:
             page.evaluate('window.decide?.(true); window.decide?.(true)')
-        if width < 1280 or host != 'docs.opencv.org' or scenario in ('absent', 'gpc', 'denied'):
+        if width < 1280 or host != 'docs.opencv.org' or scenario == 'gpc':
             assert not requests and not unit.count() and not page.locator('.opencv-docs-columns').count()
             return
         page.wait_for_function('window.adsbygoogle?.length === 1', timeout=3000)
@@ -100,7 +109,8 @@ if __name__ == '__main__':
         browser = pw.chromium.launch(channel='chrome', chromium_sandbox=True)
         print('Chrome', browser.version)
         for case in ['allow', 'outside', 'short', 'long', 'article', 'old',
-                     'absent', 'denied', 'gpc', 'unfilled', 'blocked']:
+                     'denied', 'gpc', 'unfilled', 'blocked', 'google-allow', 'google-outside',
+                     'google-absent', 'google-denied', 'google-blocked']:
             check(browser, scenario=case)
         check(browser, width=1279)
         check(browser, host='preview.example.org')

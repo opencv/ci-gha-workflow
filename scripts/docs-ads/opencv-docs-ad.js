@@ -3,7 +3,7 @@
 (() => {
     'use strict';
     if (location.origin !== 'https://docs.opencv.org' || window.top !== window ||
-        navigator.globalPrivacyControl || typeof window.__tcfapi !== 'function' ||
+        navigator.globalPrivacyControl ||
         !window.matchMedia('screen and (min-width: 1280px)').matches) return;
 
     const layout = document.currentScript.dataset.layout;
@@ -15,17 +15,51 @@
         javadoc: '.contentContainer, main[role="main"]'
     }[layout];
     const content = document.querySelector(selector);
-    if (!content) return;
+    if (!content || document.querySelector('ins.adsbygoogle, #opencv-docs-privacy')) return;
+    const sidebar = layout === 'sphinx';
+    if (!sidebar && (content.parentElement.clientWidth < 960 || content.clientHeight < 250)) return;
 
     const client = 'ca-pub-8582269986598641';
     const slot = '1951234583';
     let requested = false;
     let cleanup = () => {};
 
+    function link(label, url) {
+        const a = document.createElement('a');
+        a.textContent = label;
+        a.href = url;
+        return a;
+    }
+
+    // Keep the disclosure available even if the visitor declines or the unit is empty.
+    const privacy = document.createElement('details');
+    privacy.id = 'opencv-docs-privacy';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Advertising privacy on OpenCV Docs';
+    privacy.append(summary,
+        'OpenCV Docs uses Google AdSense. Google and other advertising partners may use cookies ',
+        'and device identifiers to measure ads and personalize them based on visits to this and other sites. ',
+        'You can turn off personalized Google ads in ',
+        link('My Ad Center', 'https://myadcenter.google.com/'),
+        ' and manage participating providers at ', link('YourAdChoices', 'https://optout.aboutads.info/'),
+        '. Read ', link('how Google uses information', 'https://policies.google.com/technologies/partner-sites'),
+        ' and the ', link('OpenCV privacy policy', 'https://opencv.org/privacy-policy/'), '.');
+    (document.querySelector('article.bd-article') || content).append(privacy);
+
+    function loadTag() {
+        const src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js';
+        if (document.querySelector('script[src^="' + src + '"]')) return;
+        const script = document.createElement('script');
+        script.async = true;
+        script.crossOrigin = 'anonymous';
+        script.src = src + '?client=' + client;
+        script.onerror = () => cleanup();
+        document.head.append(script);
+    }
+
     function place() {
         if (requested || !content.isConnected ||
             document.querySelector('ins.adsbygoogle, #opencv-docs-ad')) return;
-        const sidebar = layout === 'sphinx';
         const ad = document.createElement('aside');
         ad.id = 'opencv-docs-ad';
         ad.setAttribute('aria-label', 'Advertisements');
@@ -68,29 +102,36 @@
         }
         requested = true;
         observer.observe(unit, {attributes: true, attributeFilter: ['data-ad-status']});
-        const src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js';
-        if (!document.querySelector('script[src^="' + src + '"]')) {
-            const script = document.createElement('script');
-            script.async = true;
-            script.crossOrigin = 'anonymous';
-            script.src = src + '?client=' + client;
-            script.onerror = cleanup;
-            document.head.append(script);
-        }
+        loadTag();
         (window.adsbygoogle = window.adsbygoogle || []).push({});
     }
 
-    // The site's certified CMP must install its TCF stub before this script.
-    // Wait for a final decision. AdSense also reads the TC string itself.
-    window.__tcfapi('addEventListener', 2, (data, success) => {
-        if (!success || !data || data.cmpStatus !== 'loaded' ||
-            !['tcloaded', 'useractioncomplete'].includes(data.eventStatus)) return;
-        if (data.gdprApplies === false ||
-            (data.gdprApplies === true && data.purpose?.consents?.[1] === true &&
-             data.vendor?.consents?.[755] === true)) {
-            place();
-        } else {
-            cleanup();
-        }
-    });
+    function listen() {
+        if (typeof window.__tcfapi !== 'function') return;
+        window.__tcfapi('addEventListener', 2, (data, success) => {
+            if (!success || !data || data.cmpStatus !== 'loaded') return;
+            if (data.gdprApplies === false) {
+                place();
+                return;
+            }
+            if (!['tcloaded', 'useractioncomplete'].includes(data.eventStatus)) return;
+            if (data.gdprApplies === true && data.purpose?.consents?.[1] === true &&
+                data.vendor?.consents?.[755] === true) {
+                place();
+            } else {
+                cleanup();
+            }
+        });
+    }
+
+    if (typeof window.__tcfapi === 'function') {
+        listen();
+    } else {
+        // The AdSense tag delivers Google's privacy messages. With Auto ads off,
+        // only place() queues a manual unit. Never infer consent from a timeout.
+        const fc = window.googlefc = window.googlefc || {};
+        fc.callbackQueue = fc.callbackQueue || [];
+        fc.callbackQueue.push({CONSENT_API_READY: listen});
+        loadTag();
+    }
 })();
