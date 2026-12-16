@@ -71,19 +71,23 @@ for BRANCH in 4.x 5.x; do
         "https://api.github.com/repos/$REPO/actions/artifacts/$ARTIFACT_ID/zip"
 
     echo "[*] Extracting to $DEST_PATH"
-    mkdir -p "$DEST_PATH"
-    echo "[*] Cleaning old contents in $DEST_PATH"
-    rm -rf "$DEST_PATH"/*
     TMP_EXTRACT="$TMP_DIR/extract_$BRANCH"
     rm -rf "$TMP_EXTRACT"
     mkdir -p "$TMP_EXTRACT"
     unzip -q -o "$ZIP_PATH" -d "$TMP_EXTRACT"
-    echo "[*] Moving relevant files to $DEST_PATH"
-    if [ -d "$TMP_EXTRACT/doc/doxygen/html" ]; then
-        mv "$TMP_EXTRACT/doc/doxygen/html"/* "$DEST_PATH/"
-    else
-        echo "[!] Warning: doc/doxygen/html not found in artifact"
+    HTML_DIR="$TMP_EXTRACT/doc/doxygen/html"
+    if [[ ! -s "$HTML_DIR/index.html" ]]; then
+        echo "[!] Missing documentation in $ARTIFACT_NAME, keeping the current site" >&2
+        continue
     fi
+    if [[ "${OPENCV_DOCS_ADS:-0}" == 1 ]]; then
+        python3 "$(dirname "${BASH_SOURCE[0]}")/docs-ads/prepare.py" --apply "$HTML_DIR"
+    fi
+
+    mkdir -p "$DEST_PATH"
+    echo "[*] Cleaning old contents in $DEST_PATH"
+    rm -rf "$DEST_PATH"/*
+    mv "$HTML_DIR"/* "$DEST_PATH/"
 
     if [ -d "$TMP_EXTRACT/js/bin" ]; then
         mv "$TMP_EXTRACT/js/bin"/* "$DEST_PATH/"
