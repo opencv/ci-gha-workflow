@@ -2,7 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from prepare import ASSETS, START, prepare, transform
+from prepare import (ASSETS, GA_ASSET, GA_START, START, prepare, transform,
+                     transform_analytics, version_roots)
 
 
 def html(body):
@@ -49,14 +50,82 @@ class SiteTest(unittest.TestCase):
             root = Path(tmp)
             (root / 'index.html').write_bytes(html(b'Index'))
             (root / 'guide.html').write_bytes(html(b'<article class="bd-article"></article>'))
-            for name in [ASSETS[1], 'guide.html.br', 'guide.html.gz']:
+            for name in [ASSETS[1], GA_ASSET, 'guide.html.br', 'guide.html.gz']:
                 with self.subTest(name=name):
                     conflict = root / name
                     conflict.write_bytes(b'original')
                     with self.assertRaises(ValueError):
-                        prepare(root, apply=True)
+                        prepare(root, apply=True, analytics=True)
                     self.assertEqual(conflict.read_bytes(), b'original')
                     conflict.unlink()
+
+    def test_analytics(self):
+        original = html(b'Old Sphinx, Javadoc or another theme \xe9')
+        for name in ['index.html', 'search.html', 'classes.html', 'tutorial.htm', 'a/b/guide.html']:
+            path = Path(name)
+            changed, status = transform_analytics(path, original)
+            self.assertEqual(status, 'installed')
+            self.assertEqual(changed.count(GA_START), 1)
+            self.assertIn(('../' * (len(path.parts) - 1) + GA_ASSET).encode(), changed)
+            self.assertEqual(transform_analytics(path, changed)[0], changed)
+            self.assertEqual(transform_analytics(path, changed, True)[0], original)
+            with self.assertRaises(ValueError):
+                transform_analytics(path, GA_START + changed)
+
+    def test_analytics_exclusions(self):
+        page = html(b'API')
+        for name in ['search/all.html', '_static/empty.html', 'doxygen_crawl.html', '404.html']:
+            self.assertEqual(transform_analytics(Path(name), page)[0], page)
+        for tag in [b'<meta http-equiv="refresh">', b'<script>gtag("config","G-TEST")</script>',
+                    b'<script async src="https://www.googletagmanager.com/gtag/js?id=G-A"></script>',
+                    b'<script src="//www.googletagmanager.com/gtm.js"></script>']:
+            original = page.replace(b'</head>', tag + b'</head>')
+            self.assertEqual(transform_analytics(Path('guide.html'), original)[0], original)
+
+    def test_independent_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'index.html').write_bytes(html(b'Index'))
+            article = root / 'guide.html'
+            original = html(b'<article class="bd-article">Guide</article>')
+            article.write_bytes(original)
+            self.assertEqual(prepare(root, analytics=True, ads=False)['changed'], 2)
+            self.assertEqual(article.read_bytes(), original)
+            prepare(root, True, analytics=True, ads=False)
+            ga_only = article.read_bytes()
+            self.assertNotIn(START, ga_only)
+            self.assertTrue((root / GA_ASSET).exists())
+            self.assertFalse((root / ASSETS[1]).exists())
+            prepare(root, True)
+            both = article.read_bytes()
+            self.assertIn(START, both)
+            self.assertIn(GA_START, both)
+            self.assertEqual(prepare(root, True, analytics=True)['changed'], 0)
+            prepare(root, True, remove=True, analytics=True, ads=False)
+            self.assertEqual(article.read_bytes(), transform(Path('guide.html'), original)[0])
+            self.assertFalse((root / GA_ASSET).exists())
+            prepare(root, True, analytics=True, ads=False)
+            self.assertEqual(article.read_bytes(), both)
+            prepare(root, True, remove=True)
+            self.assertEqual(article.read_bytes(), ga_only)
+            prepare(root, True, remove=True, analytics=True, ads=False)
+            self.assertEqual(article.read_bytes(), original)
+
+    def test_version_discovery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            releases = ['5.x', '5.1.0', '4.x', '3.0-last-rst', '2.3', '2.4.13.7',
+                        'ref/2.4.13.7', 'java/3.0-rc1', 'java/2.4.4-beta']
+            for version in releases + ['test', 'ref/other', 'backup/3.4']:
+                folder = site / version
+                folder.mkdir(parents=True)
+                (folder / 'index.htm').write_bytes(html(b'Index'))
+            (site / '2.4').symlink_to(site / '2.4.13.7')
+            self.assertCountEqual(version_roots(site), [site / v for v in releases])
+            for root in version_roots(site):
+                self.assertEqual(prepare(root, ads=False, analytics=True)['analytics-installed'], 1)
+            with self.assertRaises(ValueError):
+                version_roots(site / 'test')
 
     def test_staging(self):
         with tempfile.TemporaryDirectory() as tmp:

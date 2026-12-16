@@ -80,8 +80,15 @@ for BRANCH in 4.x 5.x; do
         echo "[!] Missing documentation in $ARTIFACT_NAME, keeping the current site" >&2
         continue
     fi
+    features=()
+    if [[ "${OPENCV_DOCS_ANALYTICS:-0}" == 1 ]]; then
+        features+=(--analytics)
+    fi
     if [[ "${OPENCV_DOCS_ADS:-0}" == 1 ]]; then
-        python3 "$(dirname "${BASH_SOURCE[0]}")/docs-ads/prepare.py" --apply "$HTML_DIR"
+        features+=(--ads)
+    fi
+    if (( ${#features[@]} )); then
+        python3 "$(dirname "${BASH_SOURCE[0]}")/docs-ads/prepare.py" --apply "${features[@]}" "$HTML_DIR"
     fi
 
     mkdir -p "$DEST_PATH"
