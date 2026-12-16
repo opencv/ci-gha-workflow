@@ -29,6 +29,7 @@ jobs:
         id: refs
         env:
           OPENCV_PR: ${{ github.event_name == 'pull_request' && github.event.repository.name == 'opencv' }}
+          OPENCV_PUSH: ${{ github.event_name == 'push' && github.event.repository.name == 'opencv' }}
           PR_OWNER: ${{ github.event.pull_request.head.repo.owner.login }}
           PR_BRANCH: ${{ github.head_ref }}
           GIT_TERMINAL_PROMPT: '0'
@@ -37,7 +38,7 @@ jobs:
           resolve() {
             git ls-remote --exit-code "https://github.com/$1" "refs/heads/$2" | cut -f1
           }
-          if [[ "$OPENCV_PR" == true ]]; then
+          if [[ "$OPENCV_PR" == true || "$OPENCV_PUSH" == true ]]; then
             opencv_rev=$GITHUB_SHA
           else
             opencv_rev=$(resolve opencv/opencv 5.x)
@@ -89,15 +90,40 @@ jobs:
         env:
           COMPONENT: ${{ matrix.component }}
           CI_HASH: ${{ hashFiles('.github/workflows/build_docs_5x.yaml', 'scripts/docs-5x*.sh') }}
-          OPENCV_REV: ${{ needs.sources.outputs.opencv_rev }}
         run: |
-          trees=()
-          for repo in opencv opencv_contrib; do
-            if [[ -d "$HOME/$repo/.git" ]]; then
-              trees+=("$(git -C "$HOME/$repo" rev-parse 'HEAD^{tree}')")
+          hash_repo() {
+            local repo=$1 pattern=$2
+            [[ -d "$HOME/$repo/.git" ]] || return 0
+            printf '=== %s ===\n' "$repo"
+            if [[ -n "$pattern" ]]; then
+              git -C "$HOME/$repo" ls-tree -r HEAD | RE="$pattern" awk -F'\t' '$2 ~ ENVIRON["RE"]'
+            else
+              git -C "$HOME/$repo" rev-parse 'HEAD^{tree}'
             fi
-          done
-          key=$(printf '%s\n' "$OPENCV_REV" "${trees[@]}" | sha256sum | cut -d' ' -f1)
+          }
+
+          # Narrow sphinx and javadoc cache keys to files that actually affect their outputs,
+          # so PRs touching only C++ implementations/tests hit the exact-output cache directly
+          # (when seeded on the 5.x default branch or on repeat pushes).
+          case "$COMPONENT" in
+            sphinx)
+              opencv_re='^(CMakeLists\.txt|cmake/|doc/|docs_sphinx/|samples/|apps/|modules/CMakeLists\.txt|modules/(python|java)/|modules/[^/]+/(CMakeLists\.txt|include/|doc/|tutorials/|samples/|misc/|src/hal_replacement\.hpp$))'
+              contrib_re='^(doc/|samples/|modules/CMakeLists\.txt|modules/[^/]+/(CMakeLists\.txt|include/|doc/|tutorials/|samples/|misc/|src/hal_replacement\.hpp$))'
+              ;;
+            javadoc)
+              opencv_re='^(CMakeLists\.txt|cmake/|modules/CMakeLists\.txt|modules/java/|modules/python/src2/|modules/[^/]+/(CMakeLists\.txt|include/|misc/java/))'
+              contrib_re='^(modules/CMakeLists\.txt|modules/[^/]+/(CMakeLists\.txt|include/|misc/java/))'
+              ;;
+            *)
+              opencv_re=''
+              contrib_re=''
+              ;;
+          esac
+
+          key=$({
+            hash_repo opencv "$opencv_re"
+            hash_repo opencv_contrib "$contrib_re"
+          } | sha256sum | cut -d' ' -f1)
           echo "value=docs-5x-$RUNNER_OS-$RUNNER_ARCH-$COMPONENT-$CI_HASH-$key" >> "$GITHUB_OUTPUT"
           case "$COMPONENT" in
             sphinx)
@@ -152,7 +178,7 @@ jobs:
         if: matrix.component == 'sphinx' && !inputs.publish
         run: python3 scripts/warnings-handling.py "$HOME/build/log.txt"
       - name: Save build output
-        if: steps.cache.outputs.cache-hit != 'true' && (github.event_name == 'pull_request' || inputs.publish)
+        if: steps.cache.outputs.cache-hit != 'true' && (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule' || inputs.publish)
         uses: actions/cache/save@v6
         with:
           path: ${{ steps.key.outputs.cache_path }}
