@@ -165,7 +165,7 @@ jobs:
         options: '${{ env.CMAKE_OPT }}'
 
     - name: Configure and build OpenCV with contrib
-      if: ${{ !inputs.fast || github.event.repository.name == 'opencv_contrib' }}
+      if: ${{ github.event.repository.name == 'opencv_contrib' || matrix.config.compat_only }}
       uses: ./configure-and-build
       with:
         workdir: '${{ env.HOME }}'
@@ -197,6 +197,16 @@ jobs:
         suffix: '${{ matrix.config.version }}_${{ matrix.branch }}'
         jobs: "2"
         fail_fast: ${{ inputs.fast }}
+
+    - name: Configure and build OpenCV with contrib
+      if: ${{ github.event.repository.name != 'opencv_contrib' && !matrix.config.compat_only && !inputs.fast }}
+      uses: ./configure-and-build
+      with:
+        workdir: '${{ env.HOME }}'
+        builddir: 'build'
+        generator: 'Ninja'
+        options: '-DOPENCV_EXTRA_MODULES_PATH=opencv_contrib/modules ${{ env.CMAKE_OPT }}'
+        clean: 'false'
 
     - if: ${{ !cancelled() && env.WARNINGS == '1' }}
       name: Warnings check
