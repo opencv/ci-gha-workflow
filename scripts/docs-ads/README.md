@@ -59,8 +59,32 @@ decision removes the placement. No ads run in frames or on local previews.
 The example `scripts/download_artifacts.sh` has a placeholder token and a test path.
 Confirm the downloader and destination used by the scheduled job before deploying.
 Install this directory alongside that downloader and retain the server's configuration.
-With Python 3.8+ available, set the appropriate environment variables in the job that
-publishes 4.x and 5.x. Use the same helper when publishing future numbered releases.
+The nightly job needs Python 3.8+ even when both features are off.
+
+Before changing the scheduled job, run the offline publisher test from a checkout
+on the hosting server. Set `TMPDIR` to a writable staging directory on the **same
+filesystem** as the live versions. The test uses temporary sites and local ZIPs.
+
+```sh
+TMPDIR=/path/to/staging python3 scripts/docs-ads/test_publish.py
+```
+
+The job stages a full version next to the live directory. Allow space for both
+trees, check that the web server can read the new files and keep server-managed
+files outside the version directories. Use physical version directories on the
+same mount as their parent. The publisher rejects symlink aliases. On Linux,
+replacing an existing version requires
+[`renameat2(RENAME_EXCHANGE)`](https://man7.org/linux/man-pages/man2/rename.2.html)
+in libc and support from the filesystem. The test also supports macOS directory swaps.
+
+The publisher requires a nonempty index and `js/bin/opencv.js`. It assembles and
+prepares the new tree before switching directories in one operation. If validation,
+preparation or the switch fails, the previous version stays in place. The job tries
+both branches and exits nonzero with the failed branch names if either fails.
+It removes the old tree after a successful swap. Keep a separate backup for rollback.
+
+Set the appropriate environment variables in the job that publishes 4.x and 5.x.
+Use `prepare.py` when publishing future numbered releases.
 
 | Job environment | Helper argument | When to enable |
 | --- | --- | --- |
@@ -119,10 +143,11 @@ python3 scripts/docs-ads/prepare.py --analytics --all-versions --remove --apply 
 
 ```sh
 python3 scripts/docs-ads/test_prepare.py
+python3 scripts/docs-ads/test_publish.py
 python3 scripts/docs-ads/check_analytics.py
 python3 scripts/docs-ads/check_browser.py
 ```
 
-The first test uses the Python standard library. The browser tests need Playwright
-for Python and an installed Chrome browser. They intercept all requests and
-simulate Google's scripts without recording visits or serving ads.
+The first two tests use the Python standard library and Bash. The browser tests
+need Playwright for Python and an installed Chrome browser. They intercept all
+requests and simulate Google's scripts without recording visits or serving ads.
