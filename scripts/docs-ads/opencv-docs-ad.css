@@ -1,0 +1,86 @@
+/* OpenCV Docs AdSense */
+/* Keep the original reading order for narrow screens and print. */
+.opencv-docs-columns { display: contents; }
+#opencv-docs-ad { display: none; }
+#opencv-docs-privacy {
+    margin: 2rem 0 1rem;
+    font: 14px/1.5 system-ui, sans-serif;
+}
+#opencv-docs-privacy summary { cursor: pointer; }
+
+@media screen and (min-width: 1280px) {
+    .opencv-docs-columns {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 300px;
+        gap: 32px;
+        align-items: start;
+        width: calc(100% - 64px);
+        max-width: 1264px;
+        margin: 0 auto;
+    }
+
+    .opencv-docs-columns > :first-child {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        margin-inline: 0;
+        overflow-x: auto;
+    }
+
+    #doc-content .header:has(+ .opencv-docs-columns) .headertitle {
+        width: calc(100% - 64px);
+        max-width: 1264px;
+        box-sizing: border-box;
+        margin-inline: auto;
+        padding-inline: 16px;
+    }
+
+    #doc-content .header:has(+ .opencv-docs-columns) .headertitle .title {
+        width: auto;
+        margin-inline: 0;
+        padding-inline: 0;
+    }
+
+    #opencv-docs-ad {
+        display: block;
+        box-sizing: border-box;
+        width: 300px;
+        margin: 32px auto 0;
+        text-align: center;
+        font: 12px/18px system-ui, sans-serif;
+    }
+
+    #opencv-docs-ad .adsbygoogle {
+        display: block;
+        width: 300px;
+        height: 250px;
+        margin-top: 4px;
+        background: transparent;
+        text-decoration: none;
+    }
+
+    /* Articles without a sidebar can use the space beside the normal 960px column. */
+    .bd-main .bd-content .bd-article-container:has(> .opencv-docs-columns) {
+        max-width: 1192px;
+    }
+
+    .bd-article-container > .opencv-docs-columns {
+        width: 100%;
+        grid-template-columns: minmax(0, 1fr) 200px;
+    }
+
+    :is(.bd-sidebar-secondary, .bd-article-container) #opencv-docs-ad {
+        width: 200px;
+        margin-top: 20px;
+    }
+
+    .bd-sidebar-secondary #opencv-docs-ad:has(+ .sidebar-secondary-items) {
+        margin-bottom: 24px;
+    }
+
+    :is(.bd-sidebar-secondary, .bd-article-container) #opencv-docs-ad .adsbygoogle {
+        width: 200px;
+        height: 200px;
+    }
+}
